@@ -1,9 +1,10 @@
 ﻿param(
-    [ValidateSet('Install','Launch','Auto','Check','Pending','Uninstall')][string]$Action='Launch',
-    [switch]$Quiet, [switch]$Automatic
+    [ValidateSet('Install','Launch','Auto','Check','Pending','ApplyNow','Uninstall')][string]$Action='Launch',
+    [switch]$Quiet, [switch]$Automatic, [switch]$AllowActiveProxy
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 $version='@VERSION@'
 $publisher='@KEY@'
 $digest='@DIGEST@'
@@ -101,6 +102,16 @@ function Get-InstalledProcesses {
     Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='mihomo.exe' OR Name='LuoJie.Tray.exe'" |
         Where-Object { $_.ExecutablePath -and $_.ExecutablePath -eq "$app\bin\$($_.Name)" }
 }
+function Test-LocalPort([int]$Port) {
+    $client=[Net.Sockets.TcpClient]::new()
+    try {
+        $ar=$client.BeginConnect('127.0.0.1',$Port,$null,$null)
+        if (!$ar.AsyncWaitHandle.WaitOne(400)) { return $false }
+        $client.EndConnect($ar)
+        return $true
+    } catch { return $false }
+    finally { $client.Dispose() }
+}
 function Test-NetworkOwned {
     $dir="$app\data\state"
     $windows=(Read-LocalJson "$dir\windows-integration.json").system
@@ -110,6 +121,68 @@ function Test-NetworkOwned {
     return ($windows.applied -or $windows.pending -or $apps.applied -or $apps.pending -or
         $settings.fullComputer -or $session.phase -in 'starting','on','recovery' -or
         (Test-Path -LiteralPath "$dir\pending-change.json") -or (Test-Path -LiteralPath "$dir\core-swap.json"))
+}
+function Test-UpgradeBlockingState {
+    $dir="$app\data\state"
+    $windows=(Read-LocalJson "$dir\windows-integration.json").system
+    $apps=Read-LocalJson "$dir\application-proxy.json"
+    $session=Read-LocalJson "$dir\computer-session.json"
+    $settings=Read-LocalJson "$app\data\settings.json"
+    return ($windows.pending -or $apps.pending -or
+        $settings.fullComputer -or $session.phase -in 'starting','on','recovery' -or
+        (Test-Path -LiteralPath "$dir\pending-change.json") -or (Test-Path -LiteralPath "$dir\core-swap.json"))
+}
+function Stop-ClientForUpgrade {
+    $workers=@(Get-InstalledProcesses)
+    foreach ($worker in ($workers | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -like '*resident.cjs*' })) {
+        $p=Get-Process -Id $worker.ProcessId -ErrorAction SilentlyContinue
+        if ($p -and $p.Path -eq $worker.ExecutablePath -and [Math]::Abs(($p.StartTime-$worker.CreationDate).TotalSeconds) -lt 1) {
+            try { $p.Kill(); [void]$p.WaitForExit(3000) } catch {}
+        }
+    }
+    if ($workers.Name -contains 'mihomo.exe') {
+        $prev=$ErrorActionPreference
+        $ErrorActionPreference='Continue'
+        try {
+            Push-Location $app
+            & "$app\bin\node.exe" -e "const s=require('./src/settings.cjs'),m=require('./src/mihomo.cjs');m.stop(s.loadSettings(),{force:true,preserveIntent:true}).catch(()=>process.exit(1));" 2>$null | Out-Null
+        } finally {
+            Pop-Location
+            $ErrorActionPreference=$prev
+        }
+        $deadline=(Get-Date).AddSeconds(3)
+        while ((Get-Date) -lt $deadline -and (@(Get-InstalledProcesses | Where-Object { $_.Name -eq 'mihomo.exe' }).Count -gt 0)) {
+            Start-Sleep -Milliseconds 200
+        }
+    }
+    foreach ($worker in @(Get-InstalledProcesses)) {
+        $p=Get-Process -Id $worker.ProcessId -ErrorAction SilentlyContinue
+        if ($p -and $p.Path -eq $worker.ExecutablePath -and [Math]::Abs(($p.StartTime-$worker.CreationDate).TotalSeconds) -lt 1) {
+            try { $p.Kill(); [void]$p.WaitForExit(3000) } catch {}
+        }
+    }
+    $waitUntil=(Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $waitUntil -and @(Get-InstalledProcesses).Count -gt 0) {
+        Start-Sleep -Milliseconds 250
+    }
+    if (@(Get-InstalledProcesses).Count -gt 0) { throw '仍有络阶进程未退出，已取消安装。' }
+}
+function Restart-ClientAfterUpgrade {
+    if ($lab) { return }
+    $savedNodeEnvProxy=$env:NODE_USE_ENV_PROXY
+    $env:NODE_USE_ENV_PROXY=$null
+    try {
+        $startup=(Read-LocalJson "$app\data\state\windows-integration.json").startup
+        if ($startup.applied -and [IO.File]::Exists("$app\src\resident.cjs") -and [IO.File]::Exists("$app\bin\node.exe")) {
+            Start-Process -FilePath "$app\bin\node.exe" -ArgumentList @("""$app\src\resident.cjs""") -WorkingDirectory $app -WindowStyle Hidden | Out-Null
+        }
+        if ([Environment]::UserInteractive -and [IO.File]::Exists("$app\bin\LuoJie.Tray.exe")) {
+            Start-Process -FilePath "$app\bin\LuoJie.Tray.exe" -WorkingDirectory $app -WindowStyle Hidden | Out-Null
+        }
+        Start-Client
+    } finally {
+        if ($null -ne $savedNodeEnvProxy) { $env:NODE_USE_ENV_PROXY=$savedNodeEnvProxy }
+    }
 }
 function Set-ClientLinks([switch]$Remove) {
     $wsh=New-Object -ComObject WScript.Shell
@@ -179,7 +252,7 @@ function Install-Client {
     if ($current) {
         if ([version]$version -lt [version]$current.version) { throw '已安装的版本更新，已拒绝降级。' }
         if ($Automatic -and [version]$version -eq [version]$current.version) { return }
-        if ((Get-InstalledProcesses) -or (Test-NetworkOwned)) { throw '请先还原代理并退出络阶，或在下次登录时更新。' }
+        if ((Get-InstalledProcesses) -or $(if ($AllowActiveProxy) { Test-UpgradeBlockingState } else { Test-NetworkOwned })) { throw '请先还原代理并退出络阶，或在下次登录时更新。' }
     } elseif (Test-Path -LiteralPath $app) { throw '安装目录不属于络阶，已保留。' }
     $zip="$PSScriptRoot\client.zip"
     if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $digest) { throw '安装包损坏，请重新获取。' }
@@ -192,7 +265,7 @@ function Install-Client {
         [IO.File]::Copy("$PSScriptRoot\LuoJie.ico","$candidate\LuoJie.ico")
         if ((Read-LocalJson "$candidate\portable.json").version -ne $version) { throw '版本信息不匹配。' }
         Assert-Client $candidate
-        if ($current -and ((Get-InstalledProcesses) -or (Test-NetworkOwned))) { throw '安装期间检测到网络正在使用。' }
+        if ($current -and ((Get-InstalledProcesses) -or $(if ($AllowActiveProxy) { Test-UpgradeBlockingState } else { Test-NetworkOwned }))) { throw '安装期间检测到网络正在使用。' }
         $previous="$root\previous"
         if (Test-Path -LiteralPath $previous) { throw '上次切换未完成，请先检查 previous 目录。' }
         if ($current -and (Test-Path -LiteralPath $saved)) { throw '存在两份配置，已保留。' }
@@ -302,6 +375,18 @@ function Get-ReleaseAsset($Source,$Name,$Destination) {
             if ([IO.File]::Exists($Destination)) { try { [IO.File]::Delete($Destination) } catch {} }
         }
         if ($directOk) { return }
+        $proxySettings=Read-LocalJson "$app\data\settings.json"
+        $proxyPort=if ($proxySettings -and $proxySettings.mixedPort) { [int]$proxySettings.mixedPort } else { 17998 }
+        if (Test-LocalPort $proxyPort) {
+            try {
+                Invoke-WebRequest -UseBasicParsing -Uri $url -Proxy "http://127.0.0.1:$proxyPort" -OutFile $Destination -TimeoutSec 120
+                if ([IO.File]::Exists($Destination) -and (Get-Item -LiteralPath $Destination).Length -gt 0) { $directOk=$true }
+            } catch {
+                if (!$directErr) { $directErr=$_.Exception.Message }
+                if ([IO.File]::Exists($Destination)) { try { [IO.File]::Delete($Destination) } catch {} }
+            }
+        }
+        if ($directOk) { return }
         $gh=Join-Path $env:ProgramFiles 'GitHub CLI\gh.exe'
         if ([IO.File]::Exists($gh)) {
             $prev=$ErrorActionPreference
@@ -338,13 +423,36 @@ function Remove-CachedInstaller($Release) {
         catch [UnauthorizedAccessException] { return }
     }
 }
-function Invoke-VerifiedSetup($Release) {
+function Invoke-VerifiedSetup($Release, [switch]$ApplyNow) {
     # Keep the verified bytes locked against replacement until setup exits.
     $Installer="$cache\$($Release.sha256).exe"
     Assert-PlainPath $Installer
     $stream=[IO.File]::Open($Installer,'Open','Read','Read')
+    $disposed=$false
     try {
         if ($stream.Length -ne $Release.size -or (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $Release.sha256) { throw '更新包校验失败。' }
+        if ($ApplyNow) {
+            if (Test-UpgradeBlockingState) { throw '请先关闭「全机接管」或等待当前网络变更完成后再更新。' }
+            $wasRunning=[bool](Get-InstalledProcesses)
+            if ($wasRunning) {
+                Start-Sleep -Milliseconds 600
+                Stop-ClientForUpgrade
+            }
+            $child=Start-Process -FilePath $Installer -ArgumentList '--apply-now' -WindowStyle Hidden -PassThru -Wait
+            $installOk=$false
+            try {
+                $installOk=($child.ExitCode -eq 0 -and (Read-LocalJson "$app\portable.json").version -eq $Release.version)
+            } finally { $child.Dispose() }
+            $stream.Dispose(); $disposed=$true
+            if (!$installOk) {
+                if ($wasRunning) { Restart-ClientAfterUpgrade }
+                throw '新版未能安装，已恢复原版本并重新启动。'
+            }
+            [IO.File]::Delete("$cache\$manifest")
+            Remove-CachedInstaller $Release
+            if ($wasRunning -or !$Quiet) { Restart-ClientAfterUpgrade }
+            return "络阶已更新至 $($Release.version)，正在重新启动。"
+        }
         if ((Get-InstalledProcesses) -or (Test-NetworkOwned)) {
             Write-UpdateState 'pending' $Release.version
             return '新版已下载。网络空闲且客户端退出后，下次登录或启动时将自动安装。'
@@ -353,12 +461,12 @@ function Invoke-VerifiedSetup($Release) {
         try {
             if ($child.ExitCode -ne 0 -or (Read-LocalJson "$app\portable.json").version -ne $Release.version) { throw '新版未能安装，请查看安装记录。' }
         } finally { $child.Dispose() }
-    } finally { $stream.Dispose() }
+    } finally { if (!$disposed) { $stream.Dispose() } }
     [IO.File]::Delete("$cache\$manifest")
     Remove-CachedInstaller $Release
     return "络阶已更新至 $($Release.version)。"
 }
-function Invoke-ClientUpdate([switch]$CachedOnly) {
+function Invoke-ClientUpdate([switch]$CachedOnly, [switch]$ApplyNow) {
     Assert-PlainPath $cache
     [void][IO.Directory]::CreateDirectory($cache)
     $lock=[IO.File]::Open("$root\update.lock",'OpenOrCreate','ReadWrite','None')
@@ -368,7 +476,7 @@ function Invoke-ClientUpdate([switch]$CachedOnly) {
             try { $release=Read-SignedRelease "$cache\$manifest" }
             catch { [IO.File]::Delete("$cache\$manifest"); throw }
             if ([version]$release.version -gt $current) {
-                try { return Invoke-VerifiedSetup $release }
+                try { return Invoke-VerifiedSetup $release -ApplyNow:$ApplyNow }
                 catch { [IO.File]::Delete("$cache\$manifest"); throw }
             }
             [IO.File]::Delete("$cache\$manifest")
@@ -399,7 +507,7 @@ function Invoke-ClientUpdate([switch]$CachedOnly) {
             }
             [IO.File]::Delete("$cache\$manifest")
             [IO.File]::Move("$partial.json","$cache\$manifest")
-            try { return Invoke-VerifiedSetup $release }
+            try { return Invoke-VerifiedSetup $release -ApplyNow:$ApplyNow }
             catch { [IO.File]::Delete("$cache\$manifest"); throw }
         } finally {
             [IO.File]::Delete("$partial.json")
@@ -435,6 +543,25 @@ try {
             Start-Client
         }
         'Pending' { [void](Invoke-ClientUpdate -CachedOnly) }
+        'ApplyNow' {
+            $message=Invoke-ClientUpdate -ApplyNow
+            if ($ui) { [void][Windows.Forms.MessageBox]::Show($message,'络阶客户端更新') }
+        }
+        'Check' {
+            $message=Invoke-ClientUpdate
+            if ($ui) {
+                $st=Read-LocalJson $status
+                if ($st -and $st.state -eq 'pending' -and $st.latest) {
+                    $prompt="新版本 $($st.latest) 已下载并校验完成。$([Environment]::NewLine)$([Environment]::NewLine)是否立即关闭并安装新版本？安装完成后将自动重新打开络阶（所有订阅和代理设置均会保留）。"
+                    if ([Windows.Forms.MessageBox]::Show($prompt,'发现新版本 · 络阶','YesNo','Question') -eq 'Yes') {
+                        $applied=Invoke-ClientUpdate -CachedOnly -ApplyNow
+                        [void][Windows.Forms.MessageBox]::Show($applied,'络阶客户端更新')
+                    }
+                } else {
+                    [void][Windows.Forms.MessageBox]::Show($message,'络阶客户端更新')
+                }
+            }
+        }
         'Uninstall' { Uninstall-Client }
         default {
             $message=Invoke-ClientUpdate
@@ -446,7 +573,7 @@ try {
     if ($Action -eq 'Install' -and [IO.Directory]::Exists($root) -and [IO.File]::Exists("$root\.luojie-desktop")) {
         Write-AtomicText "$root\install-error.txt" $problem
     }
-    if ($Action -in 'Check','Auto' -and [IO.File]::Exists($manager)) { Write-UpdateState 'failed' '' $problem }
+    if ($Action -in 'Check','Auto','ApplyNow' -and [IO.File]::Exists($manager)) { Write-UpdateState 'failed' '' $problem }
     if ($ui) { [void][Windows.Forms.MessageBox]::Show($problem,'络阶','OK','Warning') }
     else { [Console]::Error.WriteLine($problem) }
     exit 1

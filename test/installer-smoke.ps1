@@ -107,6 +107,34 @@ Assert-Test (!(Test-Path $app) -and !(Test-Path $entry) -and !(Get-ItemProperty 
 Assert-Test ((Get-FileHash "$base\saved-data\subscriptions.json").Hash -eq $original) 'preserve encrypted file byte for byte'
 Start-SetupTest $New
 Test-Config
+# Verify one-click ApplyNow (shipped in $New's Manager.ps1) upgrades cleanly while a process and system proxy snapshot are active.
+$newManagerBytes=[IO.File]::ReadAllBytes($manager)
+Invoke-Management Uninstall
+Remove-Item -LiteralPath "$base\saved-data" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+Start-SetupTest $Old
+[IO.File]::WriteAllBytes($manager,$newManagerBytes)
+Push-Location $app
+try {
+    & .\bin\node.exe -e "const s=require('./src/settings.cjs');s.loadSettings();s.saveSettings({mixedPort:18329});s.writeJson(s.PATHS.subscriptions,[{id:'one',enabled:false,kind:'url',url:'https://example.invalid/'+require('crypto').randomUUID()}]);"
+    if ($LASTEXITCODE) { throw 'ApplyNow fixture failed' }
+} finally { Pop-Location }
+[IO.Directory]::CreateDirectory("$base\updates") | Out-Null
+[IO.File]::Copy($feed,$manifest,$true)
+[IO.File]::Copy($New,"$base\updates\$asset",$true)
+$snapshot="$app\data\state\application-proxy.json"
+[IO.Directory]::CreateDirectory((Split-Path -Parent $snapshot)) | Out-Null
+[IO.File]::WriteAllText($snapshot,'{"applied":true}')
+$liveWorker=Start-Process -FilePath "$app\bin\node.exe" -ArgumentList '-e "setTimeout(()=>{},90000)"' -WorkingDirectory $app -WindowStyle Hidden -PassThru
+try {
+    Invoke-Management ApplyNow
+    Assert-Test ($liveWorker.HasExited -and (Read-Version) -eq $after -and (Read-Update) -eq 'installed') 'ApplyNow stops running client and upgrades in place'
+    Assert-Test ((Test-Path $snapshot) -and ([IO.File]::ReadAllText($snapshot) | ConvertFrom-Json).applied) 'ApplyNow preserves active proxy snapshot'
+    Test-Config
+} finally {
+    if (!$liveWorker.HasExited -and $liveWorker.Path -eq "$app\bin\node.exe") { $liveWorker.Kill(); [void]$liveWorker.WaitForExit(5000) }
+}
+[IO.File]::Delete($snapshot)
 Invoke-Management Uninstall
 if ($reg -eq "HKCU:\Software\$name" -and $name -match '^LuoJieLab-[0-9a-f]{32}$') { Remove-Item -LiteralPath $reg -Recurse }
 if ((Resolve-Path -LiteralPath $folder).Path -eq (Join-Path ([IO.Path]::GetTempPath()) $name) -and $name -match '^LuoJieLab-[0-9a-f]{32}$') {

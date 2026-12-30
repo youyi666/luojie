@@ -37,6 +37,7 @@ internal static class Setup {
         try {
             if(args.Length==1 && args[0]=="--quiet")return Install(" -Quiet");
             if(args.Length==1 && args[0]=="--apply")return Install(" -Quiet -Automatic");
+            if(args.Length==1 && args[0]=="--apply-now")return Install(" -Quiet -Automatic -AllowActiveProxy");
             if(args.Length!=0)return 2;
             Application.EnableVisualStyles();
             int result=1;

@@ -94,6 +94,12 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;background:#161619;border-radiu
 #primary svg {width:19px;height:19px}
 .sidebar-info {margin-top:auto;border-top:1px solid var(--line);padding:19px 9px 0;color:var(--subtle);font-size:12px}
 .sidebar-info>div {gap:8px}
+.sidebar-info .sidebar-version {justify-content:space-between;margin-bottom:8px}
+.sidebar-info .sidebar-version button {font-size:12px;padding:2px 6px;min-height:24px}
+.sidebar-info .sidebar-version button.has-update {color:var(--green);font-weight:650}
+#clientUpdateBanner {display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#clientUpdateBanner .row {margin-top:0}
+#clientUpdateBanner.ready {background:#52d49e14;border-color:#52d49e44;color:var(--text)}
 .sidebar-info svg {width:15px;height:15px}
 #daemonStatus {margin-top:10px;gap:12px}
 #daemonStatus::before {margin-left:4px;color:var(--warn)}

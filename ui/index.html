@@ -25,6 +25,7 @@
           <button data-section="prefs" data-ic="settings">设置</button>
         </nav>
         <div class="sidebar-info">
+          <div class="sidebar-version"><span>络阶 <b id="clientVersion">—</b></span><button type="button" id="btnSidebarUpdate" class="text-btn">检查更新</button></div>
           <div><i data-icon="server"></i><span id="engineVersion">正在读取内核</span></div>
           <div id="daemonStatus" role="status">正在连接面板服务</div>
         </div>
@@ -37,6 +38,13 @@
           <div id="pageError" class="notice bad" hidden role="alert"></div>
           <div id="guardBanner" class="notice bad" hidden role="alert"><span id="guardBannerText"></span> <button type="button" data-go="guard">查看出口保护</button></div>
           <div id="dAlert" class="notice warning" role="alert" hidden><span></span><button data-go="health">查看诊断</button></div>
+          <div id="clientUpdateBanner" class="notice" role="status" hidden>
+            <span id="clientUpdateBannerText"></span>
+            <div class="row">
+              <button type="button" id="btnBannerUpdate" class="primary" hidden>立即安装并重启</button>
+              <a id="bannerReleaseLink" class="button-link" href="https://github.com/youyi666/luojie/releases/latest" target="_blank" rel="noopener noreferrer" hidden>前往下载新版 ↗</a>
+            </div>
+          </div>
           <section class="view" data-panel="home" aria-labelledby="pageTitle" hidden>
             <article class="card hero">
               <svg class="orbit" viewBox="0 0 320 144" aria-hidden="true" fill="none">
@@ -316,6 +324,19 @@
               <pre id="logText" class="out"></pre></article>
           </section>
           <section class="view" data-panel="prefs" aria-labelledby="pageTitle" hidden>
+            <article class="card" id="clientUpdateCard">
+              <div class="spread">
+                <h2>络阶客户端 · 在线更新</h2>
+                <span id="clientUpdatePill" class="pill">检查中</span>
+              </div>
+              <p id="clientUpdateSummary" class="notice" aria-live="polite">正在读取版本信息…</p>
+              <p id="clientUpdateDetail" class="muted"></p>
+              <div class="row">
+                <button type="button" id="btnClientUpdateCheck" data-ic="refresh">检查更新</button>
+                <button type="button" id="btnClientUpdateApply" class="primary" hidden>立即安装并重启</button>
+                <a id="clientReleaseLink" class="button-link" href="https://github.com/youyi666/luojie/releases/latest" target="_blank" rel="noopener noreferrer">打开发布页 ↗</a>
+              </div>
+            </article>
             <article class="card"><h2>常规</h2>
               <div class="spread entry"><div><b>登录后自动启动</b><small id="startupState">正在读取登录设置</small></div><button type="button" class="switch" role="switch" data-do="startup" aria-label="登录后自动启动" aria-checked="false" disabled></button></div>
               <div class="spread entry"><b>混合监听端口</b><button data-do="port" data-ic="copy" title="复制代理地址"><span id="dPort">—</span></button></div>

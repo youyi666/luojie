@@ -4,13 +4,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { describe } = require('../src/client-update.cjs');
+const { describe, status, checkNow, applyNow, compareSemver } = require('../src/client-update.cjs');
 
-function mkRoot(t, json) {
+function mkRoot(t, json, { withCachedManifest = false } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luojie-cu-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     if (json !== undefined) {
         fs.writeFileSync(path.join(dir, 'client-update.json'), typeof json === 'string' ? json : JSON.stringify(json));
+    }
+    if (withCachedManifest) {
+        fs.mkdirSync(path.join(dir, 'download'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'download', 'luojie-win-x64.json'), '{}');
     }
     return dir;
 }
@@ -44,4 +48,72 @@ test('兼容旧格式 client-update.json（无 detail 字段）与 pending/curre
 
     const current = describe(mkRoot(t, { state: 'current', latest: '0.4.1' }));
     assert.equal(current.status, '当前版本已是最新');
+});
+
+test('compareSemver 正确比较主次修订号', () => {
+    assert.equal(compareSemver('0.4.5', '0.4.4'), 1);
+    assert.equal(compareSemver('0.10.0', '0.9.9'), 1);
+    assert.equal(compareSemver('v0.4.5', '0.4.5'), 0);
+    assert.equal(compareSemver('0.4.3', '0.4.5'), -1);
+});
+
+test('status 准确计算 canApply 并清理已升级的陈旧 pending 状态', t => {
+    const readyDir = mkRoot(t, { state: 'pending', latest: '0.4.6' }, { withCachedManifest: true });
+    const ready = status(readyDir, '0.4.5');
+    assert.equal(ready.installed, true);
+    assert.equal(ready.state, 'pending');
+    assert.equal(ready.canApply, true);
+
+    const noCacheDir = mkRoot(t, { state: 'pending', latest: '0.4.6' }, { withCachedManifest: false });
+    assert.equal(status(noCacheDir, '0.4.5').canApply, false);
+
+    const staleDir = mkRoot(t, { state: 'pending', latest: '0.4.5' }, { withCachedManifest: true });
+    const stale = status(staleDir, '0.4.5');
+    assert.equal(stale.state, 'current');
+    assert.equal(stale.canApply, false);
+
+    const manual = status(null, '0.4.5');
+    assert.equal(manual.installed, false);
+    assert.equal(manual.state, 'manual');
+    assert.equal(manual.canApply, false);
+});
+
+test('checkNow 免安装版通过发布清单识别新版与最新状态', async () => {
+    const makeEnvelope = version => JSON.stringify({
+        payload: Buffer.from(JSON.stringify({ product: 'LuoJie-win-x64', version })).toString('base64'),
+        signature: 'mock',
+    });
+    const newer = await checkNow({}, {
+        root: null,
+        curVer: '0.4.4',
+        fetch: async () => ({ status: 200, body: makeEnvelope('0.4.5') }),
+    });
+    assert.equal(newer.state, 'available');
+    assert.equal(newer.latest, '0.4.5');
+    assert.equal(newer.canApply, false);
+
+    const current = await checkNow({}, {
+        root: null,
+        curVer: '0.4.5',
+        fetch: async () => ({ status: 200, body: makeEnvelope('0.4.5') }),
+    });
+    assert.equal(current.state, 'current');
+    assert.equal(current.latest, '0.4.5');
+});
+
+test('applyNow 拦截免安装版与全机接管状态，合法时触发异步安装重启', t => {
+    assert.throws(() => applyNow({ root: null, curVer: '0.4.5', settings: {} }), /免安装或源码版/);
+
+    const dir = mkRoot(t, { state: 'pending', latest: '0.4.6' }, { withCachedManifest: true });
+    assert.throws(() => applyNow({ root: dir, curVer: '0.4.5', settings: { fullComputer: true } }), /TUN 全机接管/);
+
+    let spawned = false;
+    const result = applyNow({
+        root: dir,
+        curVer: '0.4.5',
+        settings: { fullComputer: false },
+        spawnWorker: () => { spawned = true; },
+    });
+    assert.equal(spawned, true);
+    assert.deepEqual(result, { started: true, fromVersion: '0.4.5', targetVersion: '0.4.6' });
 });

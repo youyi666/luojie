@@ -304,6 +304,7 @@ async function maintenance(settings, client = net.controller(settings), {daily, 
         failed:'本次检查或升级失败', protected:'保护模式下暂缓升级', inactive:'服务未运行，暂缓升级',
         'recovery-needed':'升级恢复未完成', recovered:'已恢复旧版', available:'发现新版'};
     return { appVersion: require('../package.json').version, engineVersion: version?.version || null,
+        clientUpdate: require('./client-update.cjs').status(),
         latest: recent ? {version:report.latest,checkedAt:report.checkedAt} : settings.engineRelease || null,
         daily,
         updates: [

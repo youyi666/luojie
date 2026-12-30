@@ -56,7 +56,7 @@ function confirmAction(text, { title = '确认操作', ok = '确定', danger = f
     dialog.returnValue = 'cancel';
     return new Promise(resolve => { dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true }); dialog.showModal(); });
 }
-const writes = '#btnQuickAntigravity,#btnCheckResidential,#btnQuickOpenClaude,#btnQuickClaudeTerminal,#btnQuickOpenChatGPT,#btnQuickTestGemini,#btnReady,#btnLineAuto,#btnLineFollow,#btnRefreshSubs,#btnSubAdd,#btnSubText,#btnVergeScan,#btnCheckUpdates,#btnTerminal,#btnCodex,#btnUserApply,#btnUserRestore,#btnGitApply,#btnGitRestore,#btnApply,#btnApplyDirect,#btnApplyProxy,#btnStop,#btnAccessBrowser,#btnCodexCheck,#btnCaptureStart,#btnCaptureStop,#btnCaptureApply,#btnSystemApply,#btnSystemRestore,#siteForm button,[data-line],[data-use-sub],[data-sub-toggle],[data-sub-remove],[data-site-remove],[data-site-route],[data-import]';
+const writes = '#btnQuickAntigravity,#btnCheckResidential,#btnQuickOpenClaude,#btnQuickClaudeTerminal,#btnQuickOpenChatGPT,#btnQuickTestGemini,#btnReady,#btnLineAuto,#btnLineFollow,#btnRefreshSubs,#btnSubAdd,#btnSubText,#btnVergeScan,#btnCheckUpdates,#btnClientUpdateCheck,#btnClientUpdateApply,#btnBannerUpdate,#btnSidebarUpdate,#btnTerminal,#btnCodex,#btnUserApply,#btnUserRestore,#btnGitApply,#btnGitRestore,#btnApply,#btnApplyDirect,#btnApplyProxy,#btnStop,#btnAccessBrowser,#btnCodexCheck,#btnCaptureStart,#btnCaptureStop,#btnCaptureApply,#btnSystemApply,#btnSystemRestore,#siteForm button,[data-line],[data-use-sub],[data-sub-toggle],[data-sub-remove],[data-site-remove],[data-site-route],[data-import]';
 function applyPreviewState() {
     const preview = Boolean(state.network?.preview);
     $('#previewNotice').hidden = !preview;
@@ -448,7 +448,189 @@ function renderNotifications(data) {
     const sourceLabel = { settings: '来自本机设置', env: '来自环境变量 NTFY_TOPIC', 'legacy-env': '已从外部 .env 文件读取', none: '尚未配置主题' }[n.source] || '未配置';
     $('#ntfySourceHint').textContent = `当前主题状态：${sourceLabel}${n.configured ? `（${n.topicMasked}）` : ''}。掉线告警采用直连发送，代理断线时也能送达手机。`;
 }
+let clientUpdateState = null;
+let clientUpdating = false;
+function renderClientUpdate(cu) {
+    if (!cu || clientUpdating) return;
+    clientUpdateState = cu;
+    const ver = cu.currentVersion ? 'v' + cu.currentVersion : '—';
+    const sideVer = $('#clientVersion');
+    if (sideVer) sideVer.textContent = ver;
+    const sideBtn = $('#btnSidebarUpdate');
+    const hasNew = Boolean(cu.latest && (cu.canApply || cu.state === 'available'));
+    if (sideBtn) {
+        sideBtn.textContent = hasNew ? `更新 v${cu.latest}` : '检查更新';
+        sideBtn.classList.toggle('has-update', hasNew);
+    }
+    const releaseHref = cu.releaseUrl && /^https:\/\/github\.com\/youyi666\/luojie\//i.test(cu.releaseUrl)
+        ? cu.releaseUrl : 'https://github.com/youyi666/luojie/releases/latest';
+    if ($('#clientReleaseLink')) $('#clientReleaseLink').href = releaseHref;
+    if ($('#bannerReleaseLink')) $('#bannerReleaseLink').href = releaseHref;
+
+    const pill = $('#clientUpdatePill');
+    const summary = $('#clientUpdateSummary');
+    const detail = $('#clientUpdateDetail');
+    const applyBtn = $('#btnClientUpdateApply');
+    if (pill && summary && detail && applyBtn) {
+        let pillText = '未检查', pillCls = 'pill', sumText = `当前版本 ${ver}`, detText = '';
+        if (cu.state === 'pending' && cu.canApply) {
+            pillText = `新版本 v${cu.latest}`; pillCls = 'pill ok';
+            sumText = `新版本 v${cu.latest} 已下载并校验完成。点击下方「立即安装并重启」即可自动升级（约 5 秒，保留所有配置）。`;
+            detText = `当前版本 ${ver}${cu.checkedAt ? ' · 检查于 ' + dateText(cu.checkedAt) : ''}`;
+        } else if (cu.state === 'available' && cu.latest) {
+            pillText = `发现 v${cu.latest}`; pillCls = 'pill ok';
+            sumText = `发现新版本 v${cu.latest}（当前 ${ver}）。当前为免安装版或源码版，请打开发布页下载更新。`;
+            detText = cu.detail || '';
+        } else if (cu.state === 'current') {
+            pillText = '已是最新'; pillCls = 'pill ok';
+            sumText = `当前版本 ${ver} 已是最新版本。`;
+            detText = cu.checkedAt ? '上次检查：' + dateText(cu.checkedAt) : '';
+        } else if (cu.state === 'installed') {
+            pillText = '已更新'; pillCls = 'pill ok';
+            sumText = `当前版本 ${ver} 已完成安装。`;
+            detText = cu.checkedAt ? '更新于：' + dateText(cu.checkedAt) : '';
+        } else if (cu.state === 'failed') {
+            pillText = '检查失败'; pillCls = 'pill bad';
+            sumText = `检查或安装更新未完成（当前 ${ver}）。`;
+            detText = cu.detail || '请检查网络或代理状态后重试。';
+        } else if (!cu.installed) {
+            pillText = '手动更新';
+            sumText = `当前版本 ${ver}（免安装版或源码版）。点击「检查更新」可查询最新发布。`;
+            detText = cu.detail || '';
+        } else {
+            pillText = '待检查';
+            sumText = `当前版本 ${ver}。点击「检查更新」即可自动拉取校验并一键安装重启。`;
+            detText = '运行期间每天自动检查一次。';
+        }
+        pill.textContent = pillText;
+        pill.className = pillCls;
+        summary.textContent = sumText;
+        detail.textContent = detText;
+        applyBtn.hidden = !(cu.installed && cu.canApply && cu.latest);
+        if (!applyBtn.hidden) applyBtn.textContent = `立即安装并重启（v${cu.latest}）`;
+    }
+
+    const banner = $('#clientUpdateBanner');
+    const bannerText = $('#clientUpdateBannerText');
+    const bannerBtn = $('#btnBannerUpdate');
+    const bannerLink = $('#bannerReleaseLink');
+    if (banner && bannerText && bannerBtn && bannerLink) {
+        if (cu.installed && cu.canApply && cu.latest) {
+            banner.hidden = false;
+            banner.className = 'notice ready';
+            bannerText.textContent = `新版本 v${cu.latest} 已就绪（已通过签名校验）。点击按钮即可自动安装并重启，保留全部订阅和设置。`;
+            bannerBtn.hidden = false;
+            bannerBtn.textContent = '立即安装并重启';
+            bannerLink.hidden = true;
+        } else if (cu.state === 'available' && cu.latest) {
+            banner.hidden = false;
+            banner.className = 'notice ready';
+            bannerText.textContent = `发现新版本 v${cu.latest}（当前 ${ver}）。当前为免安装或源码版，请前往发布页下载。`;
+            bannerBtn.hidden = true;
+            bannerLink.hidden = false;
+        } else {
+            banner.hidden = true;
+            bannerBtn.hidden = true;
+            bannerLink.hidden = true;
+        }
+    }
+}
+
+async function applyClientUpdate(targetVersion) {
+    const label = targetVersion ? 'v' + targetVersion : '新版本';
+    const ok = await confirmAction(
+        `将短暂中断网络约 5 秒以安装 ${label} 并自动重新打开络阶，所有订阅和代理设置均会保留。立即更新吗？`,
+        { title: '立即安装并重启', ok: '立即安装并重启' }
+    );
+    if (!ok) return;
+    let oldInfo = null;
+    try {
+        const res = await fetch('/api/instance', { cache: 'no-store' });
+        if (res.ok) oldInfo = (await res.json())?.data || null;
+    } catch { /* ignore */ }
+    const oldVersion = oldInfo?.version || clientUpdateState?.currentVersion || '';
+    const oldBuildId = oldInfo?.buildId || '';
+
+    clientUpdating = true;
+    const progress = `正在安装 ${label} 并自动重启络阶，请勿关闭窗口（约 5–10 秒）…`;
+    const banner = $('#clientUpdateBanner');
+    if (banner) {
+        banner.hidden = false;
+        banner.className = 'notice ready';
+        $('#clientUpdateBannerText').textContent = progress;
+        $('#btnBannerUpdate').hidden = true;
+        $('#bannerReleaseLink').hidden = true;
+    }
+    if ($('#clientUpdateSummary')) $('#clientUpdateSummary').textContent = progress;
+    if ($('#btnClientUpdateApply')) $('#btnClientUpdateApply').disabled = true;
+    if ($('#btnClientUpdateCheck')) $('#btnClientUpdateCheck').disabled = true;
+    if ($('#btnSidebarUpdate')) $('#btnSidebarUpdate').disabled = true;
+
+    try {
+        await api('client-update/apply', {});
+    } catch (error) {
+        clientUpdating = false;
+        if ($('#btnClientUpdateApply')) $('#btnClientUpdateApply').disabled = false;
+        if ($('#btnClientUpdateCheck')) $('#btnClientUpdateCheck').disabled = false;
+        if ($('#btnSidebarUpdate')) $('#btnSidebarUpdate').disabled = false;
+        if (clientUpdateState) renderClientUpdate(clientUpdateState);
+        throw error;
+    }
+
+    let sawDown = false;
+    const deadline = Date.now() + 60000;
+    let finishedMsg = '';
+    while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 1500));
+        try {
+            const res = await fetch('/api/instance', { cache: 'no-store' });
+            if (!res.ok) { sawDown = true; continue; }
+            const data = (await res.json())?.data;
+            if (!data) continue;
+            const changed = (data.version && oldVersion && data.version !== oldVersion) || (oldBuildId && data.buildId && data.buildId !== oldBuildId);
+            if (changed) {
+                finishedMsg = `✓ 已成功更新至 v${data.version || targetVersion}！新版本窗口已自动打开（如未自动弹出，点击右下角托盘图标即可打开）。`;
+                toast(`已成功更新至 v${data.version || targetVersion}`);
+                break;
+            }
+            if (sawDown) {
+                finishedMsg = `更新未完成，已自动恢复原版本 v${data.version || oldVersion}，请从托盘重新打开面板查看详情。`;
+                toast('更新未完成，已恢复原版本');
+                break;
+            }
+        } catch {
+            sawDown = true;
+        }
+    }
+    if (!finishedMsg) {
+        finishedMsg = '安装重启耗时较长，请检查系统托盘或桌面快捷方式重新打开络阶。';
+    }
+    clientUpdating = false;
+    if ($('#btnClientUpdateCheck')) $('#btnClientUpdateCheck').disabled = false;
+    if ($('#btnSidebarUpdate')) $('#btnSidebarUpdate').disabled = false;
+    if ($('#clientUpdateSummary')) $('#clientUpdateSummary').textContent = finishedMsg;
+    if ($('#clientUpdateBannerText')) $('#clientUpdateBannerText').textContent = finishedMsg;
+    if ($('#btnClientUpdateApply')) { $('#btnClientUpdateApply').disabled = false; $('#btnClientUpdateApply').hidden = true; }
+}
+
+async function checkClientUpdate() {
+    if ($('#clientUpdateSummary')) $('#clientUpdateSummary').textContent = '正在连接更新源并校验签名，请稍候…';
+    if (state.tab !== 'prefs') toast('正在检查客户端更新…');
+    const cu = await api('client-update/check', {});
+    renderClientUpdate(cu);
+    if (cu.installed && cu.canApply && cu.latest) {
+        await applyClientUpdate(cu.latest);
+    } else if (cu.state === 'available' && cu.latest) {
+        toast(`发现新版本 v${cu.latest}，当前为免安装/源码版，请从发布页下载更新`);
+    } else if (cu.state === 'current') {
+        toast(`当前 v${cu.currentVersion} 已是最新版本`);
+    } else if (cu.state === 'failed') {
+        toast(`检查更新未完成：${cu.detail || '请检查网络后重试'}`);
+    }
+}
+
 function renderMaintenance(data) {
+    if (data.clientUpdate) renderClientUpdate(data.clientUpdate);
     $('#versionInfo').textContent = `本软件 ${data.appVersion} · 网络引擎 ${data.engineVersion || '服务未运行，版本待确认'}`;
     if (/^https:\/\/github\.com\/MetaCubeX\/mihomo\/releases(?:\/|$)/i.test(data.releaseUrl)) $('#engineReleaseLink').href = data.releaseUrl;
     $('#engineVersion').textContent=data.engineVersion?'Mihomo '+data.engineVersion:'内核版本待确认';
@@ -498,6 +680,10 @@ bind('#btnVergeScan', async()=>{
     $('#vergeList').innerHTML = list.length ? list.map(p=>`<label class="check"><input type="checkbox" value="${esc(p.uid)}" ${p.current?'checked':''}>${esc(p.name)} · ${esc(p.count)} 条线路</label>`).join('')+'<button data-import class="primary">导入并应用</button>' : '<p class="muted">没有找到可导入的订阅。</p>';
 });
 bind('#btnCheckUpdates',async()=>{renderMaintenance(await api('maintenance/check',{}));toast('已检查官方稳定版，未安装更新。');});
+bind('#btnClientUpdateCheck', checkClientUpdate);
+bind('#btnSidebarUpdate', checkClientUpdate);
+bind('#btnClientUpdateApply', () => applyClientUpdate(clientUpdateState?.latest));
+bind('#btnBannerUpdate', () => applyClientUpdate(clientUpdateState?.latest));
 bind('#btnTerminal',async()=>{await api('inject/terminal',{tool:$('#injTool').value||undefined});$('#accessResult').textContent='已打开接入本软件的终端。请在新窗口运行需要联网的应用。';});
 bind('#btnCodex',()=>launchCodexClient());
 bind('#btnSnippet',snippet);bind('#btnCopy',async()=>{if(!$('#snippet').textContent)await snippet();await navigator.clipboard.writeText($('#snippet').textContent);toast('命令已复制');});
@@ -561,6 +747,7 @@ function serviceState(connected) {
 async function loadVersion(){
     const meta=await api('maintenance');
     $('#engineVersion').textContent=meta.engineVersion?'Mihomo '+meta.engineVersion:'内核版本待确认';
+    if(meta.clientUpdate)renderClientUpdate(meta.clientUpdate);
 }
 async function openSiteCheck(url) {
     $('#diagnoseUrl').value=url;
