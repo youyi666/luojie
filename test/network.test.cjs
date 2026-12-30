@@ -77,6 +77,28 @@ test('批量测速只测试不切线；未知结果和失败区分，推荐仅�
     const client=baseClient();let selected=false;client.select=async()=>{selected=true;};client.groupDelay=async()=>({'US one':80,'JP two':0});
     const r=await network.lines({}, {client,test:true});assert.equal(selected,false);assert.equal(r.recommended,'US one');assert.equal(r.rows.find(x=>x.name==='JP two').state,'failed');
     client.groupDelay=async()=>({});const empty=await network.lines({}, {client,test:true});assert.equal(empty.recommended,null);assert.ok(empty.rows.every(x=>x.state==='unknown'));
+    const failErr=Object.assign(new Error('controller GET /group/PROJECT_AUTO/delay → HTTP 504 {"message":"get delay: all proxies timeout"}'),{statusCode:504});
+    client.groupDelay=async()=>{throw failErr;};
+    const timeoutRes=await network.lines({}, {client,test:true});
+    assert.equal(timeoutRes.recommended,null);
+    assert.match(timeoutRes.testError,/504.*all proxies timeout/);
+    assert.ok(timeoutRes.rows.every(x=>x.state==='failed'));
+});
+
+test('resolveRoute 返回叶节点存活状态，旧版双项 defaultNameserver 自动升级为多国内 DoH 冗余', () => {
+    const r = network.resolveRoute(
+        { PROJECT_PROXY: { type: 'Selector', now: 'NodeA' }, NodeA: { type: 'Hysteria2', alive: false, history: [{ delay: 0 }] } },
+        { sub_a: { proxies: [{ name: 'NodeA' }] } },
+        [{ id: 'sub_a', name: 'A' }],
+        'PROJECT_PROXY',
+    );
+    assert.equal(r.node, 'NodeA');
+    assert.equal(r.alive, false);
+    assert.equal(r.delay, 0);
+    const { DEFAULTS } = require('../src/settings.cjs');
+    assert.ok(DEFAULTS.dns.defaultNameserver.includes('https://223.6.6.6/dns-query'));
+    assert.ok(DEFAULTS.dns.defaultNameserver.includes('https://1.12.12.12/dns-query'));
+    assert.ok(DEFAULTS.dns.defaultNameserver.includes('https://120.53.53.53/dns-query'));
 });
 
 test('切线限定有效应用和该组已有线路；自动选线与应用跟随默认分别处理',async()=>{

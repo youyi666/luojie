@@ -55,7 +55,9 @@
         const active = Boolean(healthy && (selected || full));
         const unknown = selected == null || healthy == null || !state.network;
         // The global guard banner already covers a paused or unavailable AI exit.
+        const outerWarnings = state.network?.outerWarnings || [];
         const issues = [
+            ...outerWarnings,
             pending && '上次全机接管尚未恢复',
             status?.mihomo?.foreignListener && '监听端口被其他程序占用',
             healthy === false && '代理服务未响应',
@@ -66,7 +68,7 @@
             validDns() && !dns.ok && '系统域名解析检测未通过',
         ].filter(Boolean);
         const isAdv = desk.dataset.advanced === 'true';
-        $('#dAlert').hidden = !issues.length || state.tab==='health' || (!isAdv && state.tab==='home');
+        $('#dAlert').hidden = !issues.length || state.tab==='health' || (!isAdv && state.tab==='home' && !outerWarnings.length);
         $('#dAlert span').textContent = issues.join(' · ');
         desk.dataset.on = String(active && !unknown && !pending);
         observedAt = desk.dataset.on === 'true' ? observedAt || Date.now() : null;
@@ -114,9 +116,10 @@
         $('#dNode').textContent = name;
         $('#dNode').title = name;
         $('#dSub').title = sub?.name || '管理订阅';
-        $('#dDelay').textContent = direct ? '直连' : delay(row);
-        $('#dDelay').className = 'd-latency' + (row?.delay > 200 || !row?.delay ? ' slow' : '');
-        $('#dProtocol').textContent = direct ? '' : [route.blocked?'无合规出口':route.onBackup?'同地区备用':route.mode === 'automatic' ? '自动选择' : route.mode === 'manual' ? '手动选择' : '',row?.protocol].filter(Boolean).join(' · ');
+        const isDead = !direct && (route.alive === false || row?.state === 'failed');
+        $('#dDelay').textContent = direct ? '直连' : isDead ? '未连通' : delay(row);
+        $('#dDelay').className = 'd-latency' + (isDead || row?.delay > 200 || !row?.delay ? ' slow' : '');
+        $('#dProtocol').textContent = direct ? '' : [isDead ? '已选中 · 未连通' : '', route.blocked?'无合规出口':route.onBackup?'同地区备用':route.mode === 'automatic' ? '自动选择' : route.mode === 'manual' ? '手动选择' : '',row?.protocol].filter(Boolean).join(' · ');
         const blocked = !integrationState || n.protectedExit || integrationState?.computer?.active || integrationState?.computer?.restoreAvailable;
         $('#dMode').textContent = blocked ? '增强模式或独立出口期间锁定模式' :
             ({rule:'国内网站直连，海外网站自动加速', global:'所有外网流量均通过代理加速',

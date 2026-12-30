@@ -33,7 +33,7 @@ async function api(path, body) {
         if (['network/overview','instance','status'].includes(path) || error.status===403) serviceState(false);
         throw error;
     }
-    if (!result.ok) throw new Error(/^controller |ECONNREFUSED/.test(result.error || '') ? '网络服务没有响应，请先连接网络后重试' : result.error || '操作未完成，请重试');
+    if (!result.ok) throw new Error(/(?:ECONNREFUSED|ECONNRESET|socket hang up|controller 超时)/i.test(result.error || '') ? '网络服务没有响应，请先连接网络后重试' : result.error || '操作未完成，请重试');
     if (body !== undefined && /^(subs\/|residential\/|guard\/(config|resume|pause)|computer\/|startup\/)/.test(path)) window.dispatchEvent(new Event('adp-config-changed'));
     return result.data;
 }
@@ -307,7 +307,9 @@ function renderLineScope() {
     if (!state.network) return;
     const scope = state.network.scopes.find(s => s.id === $('#lineScope').value);
     if (!scope) return;
-    $('#lineCurrent').innerHTML = '<span class="muted">当前出站</span><b>'+esc(routeName(scope.route))+'</b><small class="muted">'+esc(planNames(scope.route))+'</small>';
+    const aliveText = scope.route.alive === false ? '当前已选中（未连通）' : scope.route.alive === true ? '当前出站（已连通）' : '当前已选中';
+    const subCls = scope.route.alive === false ? 'warnText' : 'muted';
+    $('#lineCurrent').innerHTML = `<span class="muted">${aliveText}</span><b>${esc(routeName(scope.route))}</b><small class="${subCls}">${esc(planNames(scope.route))}${scope.route.alive === false ? ' · 节点测速未通过' : ''}</small>`;
     const follows=scope.route.chain?.[1]==='PROJECT_PROXY'||policyInfo(scope.id)?.policy?.mode==='follow';
     $('#lineAutomation').textContent=(follows?'跟随默认线路 · ':'')+(scope.route.mode==='automatic'
         ? '自动选线已开启（排除香港，首选美欧、其次日本），每 15 秒实时探测出站连通。' : scope.route.mode==='direct' ? '当前直连，不使用订阅线路。' : policyInfo(scope.id)?.policy?.failover?'主节点不可用时自动使用同地区备用，恢复后切回。':'固定节点，故障时将自动回退优选。');
@@ -322,19 +324,36 @@ function renderLines() {
     const filter = $('#nodeFilter').value.trim().toLowerCase();
     const scope = state.network?.scopes.find(s => s.id === $('#lineScope').value);
     const current = scope?.route.node;
-    const rows = filteredRows(state.lines.rows,draftPolicy()).filter(r => `${r.name} ${r.subscriptions.map(s=>s.name).join(' ')}`.toLowerCase().includes(filter));
+    const totalAll = state.lines.rows.length;
+    const afterPolicy = filteredRows(state.lines.rows, draftPolicy());
+    const hiddenByFilter = totalAll - afterPolicy.length;
+    const rows = afterPolicy.filter(r => `${r.name} ${r.subscriptions.map(s=>s.name).join(' ')}`.toLowerCase().includes(filter));
     const tip=$('#lineRecommendation');
     const best=state.lines.at && rows.find(x=>x.delay>0);
-    tip.hidden=!best;
-    if(best)tip.innerHTML='<div class="spread"><span>筛选范围内推荐 <b>'+esc(best.name)+'</b></span><button data-line="'+esc(best.name)+'" class="primary">固定此节点</button></div>';
-    $('#nodeCount').textContent=String(rows.length);
-    $('#nodeRows').innerHTML = rows.length ? rows.map(r => `<article class="node-item ${r.name === current ? 'cur' : ''}">
-        <div class="spread"><b>${esc(r.name)}</b>${r.name === current ? '<span class="pill ok">当前出站</span>' : ''}</div>
+    if (state.lines.testError) {
+        tip.hidden = false;
+        tip.className = 'notice bad';
+        const warnText = state.lines.outerWarnings?.length ? ` 检测到冲突：${esc(state.lines.outerWarnings.join('；'))}。` : '';
+        tip.innerHTML = `全部线路测速未通过（${esc(state.lines.testError)}）。${warnText}可到「设置 → 复制诊断报告」查看具体原因。`;
+    } else {
+        tip.className = 'notice';
+        tip.hidden = !best;
+        if (best) tip.innerHTML='<div class="spread"><span>筛选范围内推荐 <b>'+esc(best.name)+'</b></span><button data-line="'+esc(best.name)+'" class="primary">固定此节点</button></div>';
+    }
+    $('#nodeCount').textContent = hiddenByFilter > 0 && !filter ? `${rows.length} / ${totalAll}（已排除 ${hiddenByFilter} 条默认过滤地区）` : String(rows.length);
+    $('#nodeRows').innerHTML = rows.length ? rows.map(r => {
+        const isCurrent = r.name === current;
+        const isDeadCurrent = isCurrent && (r.state === 'failed' || r.alive === false);
+        const badge = isCurrent ? (isDeadCurrent ? '<span class="pill bad">已选中 · 未连通</span>' : '<span class="pill ok">当前出站</span>') : '';
+        const btnLabel = isCurrent ? (isDeadCurrent ? '已选中' : '使用中') : '选用';
+        return `<article class="node-item ${isCurrent ? 'cur' : ''}">
+        <div class="spread"><b>${esc(r.name)}</b>${badge}</div>
         <p class="muted">${esc([r.protocol,r.subscriptions.map(s=>s.name).join('、')||'未确认归属'].filter(Boolean).join(' · '))}</p>
         ${r.quality?`<p class="muted">出口已核验 · 质量 ${esc(r.quality.score)} 分 · ${esc(r.quality.samples)} 次核验 · 失败 ${esc(r.quality.loss)}%</p>`:''}
         <div class="spread"><span class="num ${r.state==='failed'?'bad':r.delay>200?'warnText':r.delay?'ok':'muted'}">${r.state==='failed'?'无法连通':r.delay?esc(r.delay)+' ms'+(state.lines.at?'':' · 历史'):'未测速'}</span>
-        <button class="small" data-line="${esc(r.name)}">${r.name === current ? '使用中' : '选用'}</button></div>
-        </article>`).join('') : '<p class="muted">没有符合条件的线路。可先添加或更新订阅。</p>';
+        <button class="small" data-line="${esc(r.name)}">${btnLabel}</button></div>
+        </article>`;
+    }).join('') : '<p class="muted">没有符合条件的线路。可先添加或更新订阅。</p>';
     if(policyInfo(scopeId())?.locked || state.network?.routingMode==='direct' || savingPolicy)
         document.querySelectorAll('[data-line]').forEach(b=>b.disabled=true);
     updateEditor();
@@ -364,7 +383,10 @@ async function testAllLines() {
         window.dispatchEvent(new CustomEvent('lines-tested',{detail:state.lines}));
         renderLines();
         const good = state.lines.rows.filter(r=>r.state==='responsive').length;
-        $('#lineTestNote').textContent = `${good}/${state.lines.rows.length} 条线路响应 · 测试于 ${dateText(state.lines.at)} · ${state.lines.caveat}`;
+        if (state.lines.testError) toast('全部线路测速未通过：' + state.lines.testError);
+        $('#lineTestNote').textContent = state.lines.testError
+            ? `0/${state.lines.rows.length} 条线路响应 · 错误：${state.lines.testError}`
+            : `${good}/${state.lines.rows.length} 条线路响应 · 测试于 ${dateText(state.lines.at)} · ${state.lines.caveat}`;
         applyPreviewState();
     } catch (error) { $('#lineTestNote').textContent = '测试未完成，未切换线路。请检查网络服务是否运行后重试。'; throw error; }
 }

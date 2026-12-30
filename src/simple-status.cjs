@@ -341,7 +341,7 @@ function buildSimpleStatus({
     };
 }
 
-function buildAiHelpReport({ simpleStatus, systemProxy = {}, watchdogTail = '', mihomo = {}, guard = {} } = {}) {
+function buildAiHelpReport({ simpleStatus, systemProxy = {}, watchdogTail = '', mihomo = {}, guard = {}, outerWarnings = [], nodeSummary = null, dohChecks = [] } = {}) {
     const lines = [
         '【络阶网络助手 · 一键求助诊断报告（已自动隐藏密码与订阅链接）】',
         `生成时间：${new Date().toLocaleString('zh-CN', { hour12: false })}`,
@@ -370,6 +370,34 @@ function buildAiHelpReport({ simpleStatus, systemProxy = {}, watchdogTail = '', 
         lines.push('', '【最近动态】');
         for (const ev of simpleStatus.recentEvents) {
             lines.push(`- ${ev.at} [${ev.level}] ${ev.text}`);
+        }
+    }
+
+    lines.push('', '【外层代理冲突检测】');
+    if (Array.isArray(outerWarnings) && outerWarnings.length) {
+        for (const w of outerWarnings) lines.push(`- ⚠ ${w}`);
+    } else {
+        lines.push('- 未检测到 Clash Verge 冲突');
+    }
+
+    if (nodeSummary) {
+        const protoText = Object.entries(nodeSummary.protocols || {})
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, v]) => `${k}: ${v}`)
+            .join(', ');
+        lines.push('', '【节点连通概览】');
+        lines.push(`- 节点总数：${nodeSummary.total} / 存活：${nodeSummary.alive}`);
+        if (protoText) lines.push(`- 协议分布：${protoText}`);
+        if (Array.isArray(nodeSummary.chain) && nodeSummary.chain.length) {
+            const chainHead = nodeSummary.chain.slice(0, -1).join(' → ');
+            lines.push(`- 当前选择链：${chainHead ? chainHead + ' → ' : ''}[叶节点]（存活：${nodeSummary.selectedAlive == null ? '未知' : nodeSummary.selectedAlive ? '是' : '否'}，延迟：${nodeSummary.selectedDelay ?? '无'}）`);
+        }
+    }
+
+    if (Array.isArray(dohChecks) && dohChecks.length) {
+        lines.push('', '【加密 DNS 连通检查】');
+        for (const d of dohChecks) {
+            lines.push(`- ${d.host}：${d.ok ? `可达（HTTP ${d.status}，${d.ms} ms）` : `失败（${d.error || '不可达'}）`}`);
         }
     }
 

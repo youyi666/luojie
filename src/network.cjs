@@ -43,6 +43,8 @@ function resolveRoute(all, providers, subscriptions, group, customProxies = []) 
     const isCustom = (customProxies || []).some(cp => cp.name === node);
     if (isCustom) {
         return { node: node || null, chain, mode: 'manual',
+            alive: all[node]?.alive === false ? false : all[node]?.alive === true ? true : null,
+            delay: (all[node]?.history || []).at(-1)?.delay ?? null,
             subscriptions: [{ id: 'custom', name: '自定义代理（属性未独立验证）' }],
             ambiguous: false, resolved: true };
     }
@@ -52,6 +54,8 @@ function resolveRoute(all, providers, subscriptions, group, customProxies = []) 
     const automatic = chain.some(n => ['URLTest', 'Fallback'].includes(all[n]?.type));
     const direct = node === 'DIRECT';
     return { node: node || null, chain, mode: direct ? 'direct' : automatic ? 'automatic' : 'manual',
+        alive: direct ? true : all[node]?.alive === false ? false : all[node]?.alive === true ? true : null,
+        delay: direct ? 0 : (all[node]?.history || []).at(-1)?.delay ?? null,
         subscriptions: subscriptionIds.map(id => ({ id, name: subscriptions.find(s => s.id === id)?.name || id })),
         ambiguous: subscriptionIds.length > 1, resolved: direct || Boolean(all[node] && !all[node].now && !Array.isArray(all[node].all)) };
 }
@@ -107,6 +111,7 @@ async function overview(settings, deps = {}) {
     });
     return { engine: { running: engine.running, healthy: engine.healthy, stopped: engine.intent?.intent === 'stopped' },
         route, subscriptions: plans, sites: sites(settings), lineQuality,
+        outerWarnings: (deps.outerWarnings || mihomo.outerProxyWarnings)(),
         regions:policy.regionsFor(settings), regionLimited:Boolean(settings.lineRegions), linePolicies:policy.scopes(settings),
         scopes: [{ id: 'default', name: '默认线路', group: 'PROJECT_PROXY', route }, ...loadTools().map(t => ({ id: t.id, name: t.label, group: t.group, route: resolveRoute(all, providers, subscriptions, t.group, customProxies) }))],
         automation: { lineIntervalSec: 30, connectivityCheckIntervalSec: Number(settings.connectivityCheckIntervalSec || 15), providerIntervalSec: 3600, siteChecks: 'on-open', applicationRecovery: true,
@@ -175,10 +180,26 @@ async function checkSites(settings) {
 
 async function lines(settings, { url = 'https://www.gstatic.com/generate_204', test = false, client = net.controller(settings) } = {}) {
     url = siteUrl(url);
-    const all = (await client.proxies()).proxies || {};
+    let all = (await client.proxies()).proxies || {};
     const providers = (await client.providers()).providers || {};
     const subscriptions = subs.list();
-    const delays = test ? await client.groupDelay('PROJECT_AUTO', url, 6000) : null;
+    let delays = null;
+    let delayFailed = false;
+    let testError = null;
+    if (test) {
+        try {
+            delays = await client.groupDelay('PROJECT_AUTO', url, 6000);
+        } catch (error) {
+            if (error?.statusCode === 503 || error?.statusCode === 504 || /timeout|delay/i.test(error?.message || '')) {
+                delayFailed = true;
+                delays = {};
+                testError = String(error.message || '测速超时').replace(/^controller .*?→ /, '');
+                all = (await client.proxies().catch(() => null))?.proxies || all;
+            } else {
+                throw error;
+            }
+        }
+    }
     const ids = new Set(Object.values(providers).flatMap(p => (p.proxies || []).map(v => typeof v === 'string' ? v : v.name)));
     // Built-in providers also enumerate policy groups and internal local hops.
     const scores=settings?.verifiedLines?new Map(require('./line-quality.cjs').state(settings).allowed.map(x=>[x.name,x.quality])):null;
@@ -192,12 +213,16 @@ async function lines(settings, { url = 'https://www.gstatic.com/generate_204', t
             !/^(?:AI_|ADP_)/.test(name);
     }).map(name => {
         const history = all[name].history || [];
-        const value = delays ? (Object.hasOwn(delays, name) ? delays[name] : null) : history.at(-1)?.delay ?? null;
-        return { name,...(scores?{quality:scores.get(name)}:{}), protocol: all[name].type || null, delay: value, region:policy.region(name), multiplier:policy.multiplier(name), state: value == null ? 'unknown' : value > 0 ? 'responsive' : 'failed',
+        const value = delays
+            ? (Object.hasOwn(delays, name) ? delays[name] : (delayFailed ? 0 : null))
+            : history.at(-1)?.delay ?? null;
+        return { name,...(scores?{quality:scores.get(name)}:{}), protocol: all[name].type || null, alive: all[name].alive !== false, delay: value, region:policy.region(name), multiplier:policy.multiplier(name), state: value == null ? 'unknown' : value > 0 ? 'responsive' : 'failed',
             subscriptions: resolveRoute(all, providers, subscriptions, name, settings?.customProxies).subscriptions };
     }).sort((a, b) => Number(a.state==='failed')-Number(b.state==='failed') || (b.quality?.score||0)-(a.quality?.score||0) || (a.delay > 0 ? a.delay : Infinity) - (b.delay > 0 ? b.delay : Infinity));
     return { rows, at: test ? new Date().toISOString() : null, url: test ? url : null,
         recommended: test ? rows.find(r => r.state === 'responsive')?.name || null : null,
+        testError,
+        outerWarnings: mihomo.outerProxyWarnings(),
         caveat: '测速只表示测试地址的连通情况。切换后请重新检测你要访问的网站。' };
 }
 

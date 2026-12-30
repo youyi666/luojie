@@ -366,12 +366,41 @@ const routes = {
         });
     },
     'GET /api/help/ai-report': async () => {
-        const [st, comp, startup, sys] = await Promise.all([
+        const dohHosts = [
+            'https://223.5.5.5/dns-query',
+            'https://1.12.12.12/dns-query',
+            'https://dns.alidns.com/dns-query',
+            'https://doh.pub/dns-query',
+        ];
+        const [st, comp, startup, sys, ov, ln, dohChecks] = await Promise.all([
             mihomo.status(settings),
             computer.status(),
             startupCheck(settings).catch(() => ({})),
             win.systemProxyAsync().catch(() => ({})),
+            network.overview(settings).catch(() => null),
+            network.lines(settings).catch(() => null),
+            Promise.all(dohHosts.map(u => require('./net.cjs').probeDirect(u, 4000)
+                .then(r => ({ host: new URL(u).hostname, ok: r.status < 500, status: r.status, ms: r.ms }))
+                .catch(e => ({ host: new URL(u).hostname, ok: false, error: require('./redact.cjs').redact(e.message) })))),
         ]);
+        const outerWarnings = mihomo.outerProxyWarnings();
+        const nodeSummary = ln ? (() => {
+            const protocols = {};
+            let alive = 0;
+            for (const row of ln.rows || []) {
+                const proto = row.protocol || 'unknown';
+                protocols[proto] = (protocols[proto] || 0) + 1;
+                if (row.alive !== false && (row.delay == null || row.delay > 0)) alive++;
+            }
+            return {
+                total: (ln.rows || []).length,
+                alive,
+                protocols,
+                chain: ov?.route?.chain || [],
+                selectedAlive: ov?.route?.alive ?? null,
+                selectedDelay: ov?.route?.delay ?? null,
+            };
+        })() : null;
         const simple = simpleStatus.buildSimpleStatus({
             mihomo: st,
             computer: comp,
@@ -391,6 +420,9 @@ const routes = {
             watchdogTail: require('./redact.cjs').redact(watchdogTail(25)),
             mihomo: st,
             guard: guard.status(),
+            outerWarnings,
+            nodeSummary,
+            dohChecks,
         });
     },
     'GET /api/network/overview': async () => ({ ...await network.overview(settings), development,

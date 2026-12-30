@@ -43,7 +43,13 @@ const DEFAULTS = {
     // proxy-server-nameserver 只放订阅服务商的私有 DNS，禁止混入公共 DNS（混入会拿到污染/不可用入口，节点握手 EOF）
     dns: {
         // 仅解析加密 DNS 服务自身的域名；节点域名交给下方加密 DoH 解析器。
-        defaultNameserver: ['https://223.5.5.5/dns-query', 'https://1.1.1.1/dns-query'],
+        defaultNameserver: [
+            'https://223.5.5.5/dns-query',
+            'https://223.6.6.6/dns-query',
+            'https://1.12.12.12/dns-query',
+            'https://120.53.53.53/dns-query',
+            'https://1.1.1.1/dns-query',
+        ],
         nameserver: ['https://dns.alidns.com/dns-query', 'https://doh.pub/dns-query'],
         proxyServerNameserver: ['https://dns.alidns.com/dns-query', 'https://doh.pub/dns-query'],
     },
@@ -121,6 +127,12 @@ function loadSettings({ readOnly = false } = {}) {
         const group = settings.dns[key];
         if (!Array.isArray(group) || !group.length || group.some(x => !/^(https|tls):\/\//i.test(x)))
             settings.dns[key] = DEFAULTS.dns[key];
+    }
+    const oldBootstrap = ['https://223.5.5.5/dns-query', 'https://1.1.1.1/dns-query'];
+    if (Array.isArray(settings.dns.defaultNameserver) &&
+        settings.dns.defaultNameserver.length === oldBootstrap.length &&
+        settings.dns.defaultNameserver.every((v, i) => v === oldBootstrap[i])) {
+        settings.dns.defaultNameserver = DEFAULTS.dns.defaultNameserver;
     }
     if (settings.secret && !/^[a-f0-9]{32,128}$/i.test(settings.secret))
     throw new Error('控制器密钥格式不安全，请在停用内核后重新生成');

@@ -92,7 +92,7 @@ test('proxy-server-nameserver 混入公共 DNS 会被拒绝', () => {
 test('加密节点 DNS 使用显式引导解析器，旧配置也不依赖内核隐式的 8.8.8.8', () => {
     const { defaultNameserver, ...legacyDns } = settings.dns;
     const doc = yaml.load(renderConfig({ ...base, settings: { ...settings, dns: legacyDns } }));
-    assert.deepEqual(doc.dns['default-nameserver'], ['https://223.5.5.5/dns-query', 'https://1.1.1.1/dns-query']);
+    assert.deepEqual(doc.dns['default-nameserver'], DEFAULTS.dns.defaultNameserver);
     assert.deepEqual(doc.dns['proxy-server-nameserver'], legacyDns.proxyServerNameserver);
     const custom = yaml.load(renderConfig({ ...base, settings: { ...settings, dns: { ...legacyDns, defaultNameserver: ['tls://192.168.1.1'] } } }));
     assert.deepEqual(custom.dns['default-nameserver'], ['tls://192.168.1.1']);
