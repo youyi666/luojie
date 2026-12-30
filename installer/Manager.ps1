@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('Install','Launch','Auto','Check','Pending','ApplyNow','Uninstall')][string]$Action='Launch',
+    [ValidateSet('Install','Launch','Auto','Check','Pending','ApplyNow','SilentUpdate','Uninstall')][string]$Action='Launch',
     [switch]$Quiet, [switch]$Automatic, [switch]$AllowActiveProxy
 )
 $ErrorActionPreference='Stop'
@@ -31,7 +31,7 @@ $options='-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden
 $manifest='luojie-win-x64.json'
 $cache="$root\download"
 $utf8=[Text.UTF8Encoding]::new($false)
-$ui=(!$Quiet -and $Action -ne 'Auto')
+$ui=(!$Quiet -and $Action -notin 'Auto','SilentUpdate')
 if ($ui) { Add-Type -AssemblyName System.Windows.Forms }
 
 function Assert-PlainPath($Path) {
@@ -167,19 +167,19 @@ function Stop-ClientForUpgrade {
     }
     if (@(Get-InstalledProcesses).Count -gt 0) { throw '仍有络阶进程未退出，已取消安装。' }
 }
-function Restart-ClientAfterUpgrade {
+function Restart-ClientAfterUpgrade([switch]$Silent) {
     if ($lab) { return }
     $savedNodeEnvProxy=$env:NODE_USE_ENV_PROXY
     $env:NODE_USE_ENV_PROXY=$null
     try {
         $startup=(Read-LocalJson "$app\data\state\windows-integration.json").startup
-        if ($startup.applied -and [IO.File]::Exists("$app\src\resident.cjs") -and [IO.File]::Exists("$app\bin\node.exe")) {
+        if (($Silent -or $startup.applied) -and [IO.File]::Exists("$app\src\resident.cjs") -and [IO.File]::Exists("$app\bin\node.exe")) {
             Start-Process -FilePath "$app\bin\node.exe" -ArgumentList @("""$app\src\resident.cjs""") -WorkingDirectory $app -WindowStyle Hidden | Out-Null
         }
         if ([Environment]::UserInteractive -and [IO.File]::Exists("$app\bin\LuoJie.Tray.exe")) {
             Start-Process -FilePath "$app\bin\LuoJie.Tray.exe" -WorkingDirectory $app -WindowStyle Hidden | Out-Null
         }
-        Start-Client
+        if (!$Silent) { Start-Client }
     } finally {
         if ($null -ne $savedNodeEnvProxy) { $env:NODE_USE_ENV_PROXY=$savedNodeEnvProxy }
     }
@@ -423,7 +423,7 @@ function Remove-CachedInstaller($Release) {
         catch [UnauthorizedAccessException] { return }
     }
 }
-function Invoke-VerifiedSetup($Release, [switch]$ApplyNow) {
+function Invoke-VerifiedSetup($Release, [switch]$ApplyNow, [switch]$Silent) {
     # Keep the verified bytes locked against replacement until setup exits.
     $Installer="$cache\$($Release.sha256).exe"
     Assert-PlainPath $Installer
@@ -432,7 +432,13 @@ function Invoke-VerifiedSetup($Release, [switch]$ApplyNow) {
     try {
         if ($stream.Length -ne $Release.size -or (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $Release.sha256) { throw '更新包校验失败。' }
         if ($ApplyNow) {
-            if (Test-UpgradeBlockingState) { throw '请先关闭「全机接管」或等待当前网络变更完成后再更新。' }
+            if (Test-UpgradeBlockingState) {
+                if ($Silent) {
+                    Write-UpdateState 'pending' $Release.version '全机接管或网络变更期间已暂缓自动更新，空闲后将自动安装'
+                    return '新版已下载，将在全机接管关闭或网络空闲后自动安装。'
+                }
+                throw '请先关闭「全机接管」或等待当前网络变更完成后再更新。'
+            }
             $wasRunning=[bool](Get-InstalledProcesses)
             if ($wasRunning) {
                 Start-Sleep -Milliseconds 600
@@ -445,12 +451,12 @@ function Invoke-VerifiedSetup($Release, [switch]$ApplyNow) {
             } finally { $child.Dispose() }
             $stream.Dispose(); $disposed=$true
             if (!$installOk) {
-                if ($wasRunning) { Restart-ClientAfterUpgrade }
+                if ($wasRunning) { Restart-ClientAfterUpgrade -Silent:$Silent }
                 throw '新版未能安装，已恢复原版本并重新启动。'
             }
             [IO.File]::Delete("$cache\$manifest")
             Remove-CachedInstaller $Release
-            if ($wasRunning -or !$Quiet) { Restart-ClientAfterUpgrade }
+            if ($wasRunning -or !$Quiet) { Restart-ClientAfterUpgrade -Silent:$Silent }
             return "络阶已更新至 $($Release.version)，正在重新启动。"
         }
         if ((Get-InstalledProcesses) -or (Test-NetworkOwned)) {
@@ -466,7 +472,7 @@ function Invoke-VerifiedSetup($Release, [switch]$ApplyNow) {
     Remove-CachedInstaller $Release
     return "络阶已更新至 $($Release.version)。"
 }
-function Invoke-ClientUpdate([switch]$CachedOnly, [switch]$ApplyNow) {
+function Invoke-ClientUpdate([switch]$CachedOnly, [switch]$ApplyNow, [switch]$Silent) {
     Assert-PlainPath $cache
     [void][IO.Directory]::CreateDirectory($cache)
     $lock=[IO.File]::Open("$root\update.lock",'OpenOrCreate','ReadWrite','None')
@@ -476,7 +482,7 @@ function Invoke-ClientUpdate([switch]$CachedOnly, [switch]$ApplyNow) {
             try { $release=Read-SignedRelease "$cache\$manifest" }
             catch { [IO.File]::Delete("$cache\$manifest"); throw }
             if ([version]$release.version -gt $current) {
-                try { return Invoke-VerifiedSetup $release -ApplyNow:$ApplyNow }
+                try { return Invoke-VerifiedSetup $release -ApplyNow:$ApplyNow -Silent:$Silent }
                 catch { [IO.File]::Delete("$cache\$manifest"); throw }
             }
             [IO.File]::Delete("$cache\$manifest")
@@ -507,7 +513,7 @@ function Invoke-ClientUpdate([switch]$CachedOnly, [switch]$ApplyNow) {
             }
             [IO.File]::Delete("$cache\$manifest")
             [IO.File]::Move("$partial.json","$cache\$manifest")
-            try { return Invoke-VerifiedSetup $release -ApplyNow:$ApplyNow }
+            try { return Invoke-VerifiedSetup $release -ApplyNow:$ApplyNow -Silent:$Silent }
             catch { [IO.File]::Delete("$cache\$manifest"); throw }
         } finally {
             [IO.File]::Delete("$partial.json")
@@ -547,6 +553,9 @@ try {
             $message=Invoke-ClientUpdate -ApplyNow
             if ($ui) { [void][Windows.Forms.MessageBox]::Show($message,'络阶客户端更新') }
         }
+        'SilentUpdate' {
+            [void](Invoke-ClientUpdate -ApplyNow -Silent)
+        }
         'Check' {
             $message=Invoke-ClientUpdate
             if ($ui) {
@@ -573,7 +582,7 @@ try {
     if ($Action -eq 'Install' -and [IO.Directory]::Exists($root) -and [IO.File]::Exists("$root\.luojie-desktop")) {
         Write-AtomicText "$root\install-error.txt" $problem
     }
-    if ($Action -in 'Check','Auto','ApplyNow' -and [IO.File]::Exists($manager)) { Write-UpdateState 'failed' '' $problem }
+    if ($Action -in 'Check','Auto','ApplyNow','SilentUpdate' -and [IO.File]::Exists($manager)) { Write-UpdateState 'failed' '' $problem }
     if ($ui) { [void][Windows.Forms.MessageBox]::Show($problem,'络阶','OK','Warning') }
     else { [Console]::Error.WriteLine($problem) }
     exit 1

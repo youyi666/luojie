@@ -7,6 +7,8 @@ const { httpsGet } = require('./net.cjs');
 
 const RELEASE_URL = 'https://github.com/youyi666/luojie/releases/latest';
 const MANIFEST_URL = 'https://github.com/youyi666/luojie/releases/latest/download/luojie-win-x64.json';
+const SILENT_INITIAL_DELAY_MS = 120000;
+const SILENT_INTERVAL_MS = 2 * 3600 * 1000;
 
 function currentVersion() {
     try { return String(require('../package.json').version || '0.0.0'); } catch { return '0.0.0'; }
@@ -51,6 +53,7 @@ function status(root = installation(), curVer = currentVersion()) {
             checkedAt: null,
             detail: '当前为免安装版或源码版，可点击「检查更新」查看是否有新版本。',
             canApply: false,
+            autoSilent: false,
             releaseUrl: RELEASE_URL,
         };
     }
@@ -69,6 +72,7 @@ function status(root = installation(), curVer = currentVersion()) {
         checkedAt: result?.checkedAt || null,
         detail: reason,
         canApply,
+        autoSilent: true,
         releaseUrl: RELEASE_URL,
     };
 }
@@ -84,7 +88,7 @@ function describe(root = installation()) {
         installed: '已安装', current: '当前版本已是最新', failed: '检查或安装未完成，请检查更新源',
         pending: '已下载 ' + latest + '，等待退出后安装',
     }[result?.state] || '等待首次检查';
-    const baseDetail = '登录时和运行期间每天检查。需要立即检查时，可在设置页点击「检查更新」或从开始菜单打开「络阶 - 检查客户端更新」。';
+    const baseDetail = '已开启后台自动无感升级（每 2 小时静默检查、验签、原地更新并重启服务）。也可在设置页点击「检查更新」或从开始菜单打开「络阶 - 检查客户端更新」。';
     const detail = result?.state === 'failed' && reason ? `${reason} ${baseDetail}` : baseDetail;
     return { name, automatic: true, status: stateText, detail };
 }
@@ -165,17 +169,24 @@ function applyNow({ root = installation(), curVer = currentVersion(), settings, 
     return { started: true, fromVersion: curVer, targetVersion: st.latest || '' };
 }
 
-function schedule() {
-    const root = installation();
-    if (!root) return;
-    const check = () => {
+function schedule({ root = installation(), initialDelayMs = SILENT_INITIAL_DELAY_MS, intervalMs = SILENT_INTERVAL_MS, spawnWorker } = {}) {
+    if (!root) return null;
+    const run = spawnWorker || (() => {
         const worker = spawn(powershellPath(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-            '-File', path.join(root, 'Manager.ps1'), '-Action', 'Auto'], { cwd: root, env: cleanEnv(), windowsHide: true, stdio: 'ignore' });
+            '-File', path.join(root, 'Manager.ps1'), '-Action', 'SilentUpdate', '-Quiet'], { cwd: root, env: cleanEnv(), windowsHide: true, detached: true, stdio: 'ignore' });
         worker.on('error', () => { /* check again at the next interval */ });
         worker.unref();
+    });
+    const first = setTimeout(run, initialDelayMs);
+    const loop = setInterval(run, intervalMs);
+    if (first.unref) first.unref();
+    if (loop.unref) loop.unref();
+    return {
+        stop() {
+            clearTimeout(first);
+            clearInterval(loop);
+        },
     };
-    setTimeout(check, 60000).unref();
-    setInterval(check, 86400000).unref();
 }
 
-module.exports = { describe, schedule, status, checkNow, applyNow, compareSemver };
+module.exports = { describe, schedule, status, checkNow, applyNow, compareSemver, SILENT_INITIAL_DELAY_MS, SILENT_INTERVAL_MS };

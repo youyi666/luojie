@@ -486,13 +486,17 @@ function renderClientUpdate(cu) {
             sumText = `发现新版本 v${cu.latest}（当前 ${ver}）。当前为免安装版或源码版，请打开发布页下载更新。`;
             detText = cu.detail || '';
         } else if (cu.state === 'current') {
-            pillText = '已是最新'; pillCls = 'pill ok';
-            sumText = `当前版本 ${ver} 已是最新版本。`;
-            detText = cu.checkedAt ? '上次检查：' + dateText(cu.checkedAt) : '';
+            pillText = cu.autoSilent ? '自动无感更新' : '已是最新'; pillCls = 'pill ok';
+            sumText = cu.autoSilent
+                ? `当前版本 ${ver} · 已开启后台自动无感升级，发现新版本将静默下载校验并自动完成更新，无需手动操作。`
+                : `当前版本 ${ver} 已是最新版本。`;
+            detText = (cu.checkedAt ? '上次检查：' + dateText(cu.checkedAt) : '') + (cu.autoSilent ? (cu.checkedAt ? ' · ' : '') + '每 2 小时自动静默检查' : '');
         } else if (cu.state === 'installed') {
-            pillText = '已更新'; pillCls = 'pill ok';
-            sumText = `当前版本 ${ver} 已完成安装。`;
-            detText = cu.checkedAt ? '更新于：' + dateText(cu.checkedAt) : '';
+            pillText = cu.autoSilent ? '自动无感更新' : '已更新'; pillCls = 'pill ok';
+            sumText = cu.autoSilent
+                ? `当前版本 ${ver} · 已开启后台自动无感升级，发现新版本将静默下载校验并自动完成更新，无需手动操作。`
+                : `当前版本 ${ver} 已完成安装。`;
+            detText = (cu.checkedAt ? '更新于：' + dateText(cu.checkedAt) : '') + (cu.autoSilent ? (cu.checkedAt ? ' · ' : '') + '每 2 小时自动静默检查' : '');
         } else if (cu.state === 'failed') {
             pillText = '检查失败'; pillCls = 'pill bad';
             sumText = `检查或安装更新未完成（当前 ${ver}）。`;
@@ -502,9 +506,9 @@ function renderClientUpdate(cu) {
             sumText = `当前版本 ${ver}（免安装版或源码版）。点击「检查更新」可查询最新发布。`;
             detText = cu.detail || '';
         } else {
-            pillText = '待检查';
-            sumText = `当前版本 ${ver}。点击「检查更新」即可自动拉取校验并一键安装重启。`;
-            detText = '运行期间每天自动检查一次。';
+            pillText = '自动无感更新'; pillCls = 'pill ok';
+            sumText = `当前版本 ${ver} · 已开启后台自动无感升级，发现新版本将静默下载校验并自动完成更新，无需手动操作。`;
+            detText = '每 2 小时自动静默检查，不打扰使用。';
         }
         pill.textContent = pillText;
         pill.className = pillCls;

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { describe, status, checkNow, applyNow, compareSemver } = require('../src/client-update.cjs');
+const { describe, status, checkNow, applyNow, compareSemver, schedule } = require('../src/client-update.cjs');
 
 function mkRoot(t, json, { withCachedManifest = false } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luojie-cu-'));
@@ -63,6 +63,7 @@ test('status 准确计算 canApply 并清理已升级的陈旧 pending 状态', 
     assert.equal(ready.installed, true);
     assert.equal(ready.state, 'pending');
     assert.equal(ready.canApply, true);
+    assert.equal(ready.autoSilent, true);
 
     const noCacheDir = mkRoot(t, { state: 'pending', latest: '0.4.6' }, { withCachedManifest: false });
     assert.equal(status(noCacheDir, '0.4.5').canApply, false);
@@ -76,6 +77,7 @@ test('status 准确计算 canApply 并清理已升级的陈旧 pending 状态', 
     assert.equal(manual.installed, false);
     assert.equal(manual.state, 'manual');
     assert.equal(manual.canApply, false);
+    assert.equal(manual.autoSilent, false);
 });
 
 test('checkNow 免安装版通过发布清单识别新版与最新状态', async () => {
@@ -116,4 +118,20 @@ test('applyNow 拦截免安装版与全机接管状态，合法时触发异步�
     });
     assert.equal(spawned, true);
     assert.deepEqual(result, { started: true, fromVersion: '0.4.5', targetVersion: '0.4.6' });
+});
+
+test('schedule 定时触发后台静默自动更新，免安装版不启动定时器', async t => {
+    assert.equal(schedule({ root: null }), null);
+    const dir = mkRoot(t, { state: 'current', latest: '0.5.1' });
+    let hits = 0;
+    const handle = schedule({
+        root: dir,
+        initialDelayMs: 15,
+        intervalMs: 40,
+        spawnWorker: () => { hits++; },
+    });
+    assert.ok(handle && typeof handle.stop === 'function');
+    await new Promise(resolve => setTimeout(resolve, 90));
+    handle.stop();
+    assert.ok(hits >= 2, `expected at least 2 silent ticks, got ${hits}`);
 });
