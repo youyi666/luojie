@@ -100,13 +100,15 @@ function probeDirect(urlText, timeoutMs = 10000) {
     });
 }
 
+const DEFAULT_SUB_USER_AGENT = 'clash-verge/v2.4.3';
+
 /** 下载订阅：可选经本机代理（订阅域名直连被墙时）。返回 { status, headers, body }。 */
 function httpsGet(urlText, { proxyPort, timeoutMs = 20000, headers = {}, maxBytes = 16 * 1024 * 1024, followRedirects = true, redirects = 0 } = {}) {
     const url = new URL(urlText);
     const deadline = Date.now() + timeoutMs;
     const lib = url.protocol === 'http:' ? http : https;
     return new Promise((resolve, reject) => {
-        const options = { method: 'GET', headers: { 'User-Agent': 'clash-verge/v2.2.3 mihomo/1.19', ...headers }, timeout: timeoutMs };
+        const options = { method: 'GET', headers: { 'User-Agent': DEFAULT_SUB_USER_AGENT, ...headers }, timeout: timeoutMs };
         if (proxyPort && url.protocol === 'https:') {
             // An explicit Agent is required: the shared HTTPS agent can ignore a request-level createConnection.
             const agent = new https.Agent({ keepAlive: false, maxSockets: 1 });
@@ -281,4 +283,4 @@ async function healthy(settings, timeoutMs = 3000) {
     try { return Boolean(await controller(settings).version(timeoutMs)); } catch { return false; }
 }
 
-module.exports = { tcpOpen, tunnel, probeViaProxy, probeDirect, httpsGet, controller, healthy };
+module.exports = { DEFAULT_SUB_USER_AGENT, tcpOpen, tunnel, probeViaProxy, probeDirect, httpsGet, controller, healthy };

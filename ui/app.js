@@ -65,8 +65,8 @@ function applyPreviewState() {
     if (preview) document.querySelectorAll('#btnBrowserFresh,#btnBrowserReset,#btnClientEnvSave,#btnOpenAuth,#btnClaudeCheck').forEach(button=>{button.disabled=true;button.title='只读预览，请在正式面板执行';});
     if (preview) document.querySelectorAll('#guardForm button,#btnGuardCheck,#btnGuardResume,#btnGuardPause,#btnStartupPrepare,[data-retry-activate],[data-refresh-from-diagnose],#btnGuardRegister,[data-guard-remove],#btnResidentialSave,#btnResidentialDisable,#btnHomePauseAI').forEach(b => { b.disabled = true; });
 }
-const routeName = route => route?.node === 'DIRECT' ? '直连' : route?.resolved === false ? '未确认出站' : route?.node || '未确认出站';
-const planNames = route => route?.subscriptions?.map(s => s.name).join('、') || (route?.node === 'DIRECT' ? '不使用订阅' : '未确认订阅归属');
+const routeName = route => route?.node === 'DIRECT' ? '直连' : route?.node === 'COMPATIBLE' ? '无可用节点（内核已回退）' : route?.resolved === false ? '未确认出站' : route?.node || '未确认出站';
+const planNames = route => route?.subscriptions?.map(s => s.name).join('、') || (route?.node === 'DIRECT' ? '不使用订阅' : route?.node === 'COMPATIBLE' ? '当前订阅没有可用线路' : '未确认订阅归属');
 const siteStates = {
     accessible: { text: '已收到正常响应', cls: 'ok', icon: 'status-ok' },
     redirect: { text: '已连接 · 页面跳转', cls: 'warnText', icon: 'status-maybe' },
@@ -403,13 +403,17 @@ async function addSubscription(body) {
         $('#subAddResult').innerHTML = r.active ? `<b class="ok">${esc(r.subscription.name)} 已启用</b><p>已加入 ${esc(r.subscription.count)} 条线路。可在网络诊断中检查关注的网站。</p><button data-go="health">前往网络诊断</button>` : `<b class="warnText">订阅已保存，尚未确认启用</b><p>${esc(r.error || '网络服务或网站验证尚未通过。原有线路可能仍在使用。')}</p><button data-retry-activate class="primary">重试连接网络</button>`;
         if (r.active) { $('#subUrl').value = ''; $('#subText').value = ''; }
         await loadNetwork();
+    } catch (error) {
+        $('#subAddResult').hidden = false;
+        $('#subAddResult').innerHTML = `<b class="bad">订阅添加失败</b><p>${esc(error.message || '下载或校验订阅失败')}</p>`;
+        throw error;
     } finally { $('#subAddProgress').textContent = ''; }
 }
 async function refreshSubscriptions(output) {
     $(output).textContent = '正在向服务商获取最新线路…';
     try {
         const result = await api('subs/refresh-active', {});
-        $(output).textContent = result.results.map(r => `${r.name}：${r.ok ? '已更新' : '更新失败'}`).join('；') + `。${result.applied ? '已应用到当前网络，请重新检测网站。' : result.error || '尚未应用到运行中的网络。'}`;
+        $(output).textContent = result.results.map(r => `${r.name}：${r.ok ? '已更新' : (r.error || '更新失败')}`).join('；') + `。${result.applied ? '已应用到当前网络，请重新检测网站。' : result.error || '尚未应用到运行中的网络。'}`;
         await loadNetwork();
     } catch (error) { $(output).textContent = '订阅更新未完成，仍保留原线路。可稍后重试。'; throw error; }
 }

@@ -15,9 +15,55 @@ const { PATHS, readJson, writeJson, ensureDirs } = require('./settings.cjs');
 const { httpsGet } = require('./net.cjs');
 
 // Keep quota labels in the original file for display, outside routable pools.
-const NOTICE_FILTER = '(?i)^[^a-z0-9一-龥]*(剩余流量|剩餘流量|套餐到期|订阅到期|訂閱到期|到期时间|到期日期|距离下次重置剩余|距离下次重置|下次重置|流量重置|remaining traffic|expires on)[ ]*[:：]';
+const NOTICE_FILTER = '(?i)(^[^a-z0-9一-龥]*(剩余流量|剩餘流量|套餐到期|订阅到期|訂閱到期|到期时间|到期日期|距离下次重置剩余|距离下次重置|下次重置|流量重置|remaining traffic|expires on)[ ]*[:：]|客户端版本太老|客户端版本过低|客户端版本过旧|版本太老|版本过低|版本过旧|请到文档下载新版客户端|下载新版客户端|请更新客户端|请升级客户端|不支持当前客户端|不支持此客户端|客户端不受支持|无法正常使用|client version.*too old|unsupported client)';
 const noticeName = new RegExp(NOTICE_FILTER.slice(4), 'i');
 const isNotice = name => noticeName.test(String(name || ''));
+const SUB_USER_AGENTS = ['clash-verge/v2.4.3', 'mihomo/1.19.36', 'clash.meta', 'ClashMeta'];
+const CLIENT_COMPAT_ERROR = '订阅服务端返回了「客户端版本过旧/不兼容」提示，未包含可用节点（已自动尝试多种 Clash/Mihomo 标识）。请确认填写的是 Clash / Mihomo 订阅链接，或在服务商后台导出 YAML 后通过「粘贴节点或配置」导入。';
+const CLIENT_COMPAT_RE = /客户端版本太老|客户端版本过低|客户端版本过旧|版本太老|版本过低|版本过旧|下载新版客户端|请更新客户端|请升级客户端|更换客户端|不支持当前客户端|不支持此客户端|客户端不受支持|client version.*too old|please update.*client|unsupported client/i;
+const AUX_NOTICE_RE = /无法正常使用|不可用|请到文档|请查看文档|使用文档|文档链接|文档地址|帮助文档|教程地址|新版客户端|官网|官方网站|最新网址|永久网址|订阅转换|联系客服|加入群组|telegram|t\.me|^https?:\/\//i;
+const PLACEHOLDER_HOSTS = new Set(['127.0.0.1', '0.0.0.0', '1.1.1.1', '8.8.8.8', 'localhost', 'example.com', 'example.invalid']);
+
+function decodeFragment(value) {
+    try { return decodeURIComponent(value); } catch { return value; }
+}
+
+/** 提取订阅中的节点显示名，兼容 yaml、uri 列表与 base64 uri 列表。 */
+function proxyNames(parsed) {
+    if (!parsed) return [];
+    if (Array.isArray(parsed.proxies)) return parsed.proxies.map(p => String(p?.name || ''));
+    const text = parsed.format === 'base64'
+        ? Buffer.from(String(parsed.providerText || '').replace(/\s+/g, ''), 'base64').toString('utf8')
+        : String(parsed.providerText || '');
+    return text.split(/\r?\n/).map(line => line.trim()).filter(l => /^[a-z0-9+.-]+:\/\/\S+/i.test(l)).map(line => {
+        if (/^vmess:\/\//i.test(line)) {
+            try {
+                const payload = line.slice(8).split('#')[0];
+                const meta = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
+                if (meta && typeof meta.ps === 'string') return meta.ps;
+            } catch { /* fall back to fragment */ }
+        }
+        const hashIdx = line.indexOf('#');
+        return hashIdx >= 0 ? decodeFragment(line.slice(hashIdx + 1)) : '';
+    });
+}
+
+function isClientCompatPayload(parsed) {
+    const names = proxyNames(parsed);
+    if (!names.length || !names.some(n => CLIENT_COMPAT_RE.test(n))) return false;
+    return names.every((raw, i) => {
+        const name = String(raw || '').trim();
+        if (CLIENT_COMPAT_RE.test(name) || isNotice(name) || AUX_NOTICE_RE.test(name)) return true;
+        if (/^[^\s]*\.[a-z]{2,}(?:\/\S*)?$/i.test(name)) return true;
+        const host = String(parsed.proxies?.[i]?.server || '').trim().toLowerCase();
+        return Boolean(host && PLACEHOLDER_HOSTS.has(host));
+    });
+}
+
+function isAllNoticePayload(parsed) {
+    const names = proxyNames(parsed);
+    return names.length > 0 && names.every(n => isNotice(n));
+}
 function maskUrl(raw) {
     let u;
     try { u = new URL(String(raw)); } catch { return '***'; }
@@ -165,24 +211,54 @@ function upsert(item) {
 }
 
 function writeProvider(id, parsed) {
-    if (parsed.proxies?.length && parsed.proxies.every(p => isNotice(p.name))) throw new Error('订阅只有套餐信息，保留原缓存');
+    if (isClientCompatPayload(parsed)) throw new Error(CLIENT_COMPAT_ERROR);
+    if (isAllNoticePayload(parsed)) throw new Error('订阅只有套餐信息，保留原缓存');
     ensureDirs();
     require('./settings.cjs').atomicWrite(providerFile(id), parsed.providerText);
 }
 
-async function download(url, { proxyPort } = {}) {
+async function download(url, { proxyPort, userAgent, userAgents, fetch = httpsGet } = {}) {
     let lastError;
     const target = new URL(url);
     if (target.protocol !== 'https:' || target.username || target.password) throw new Error('订阅地址必须使用 HTTPS 且不能包含用户口令');
+    const candidates = [...new Set([userAgent, ...(userAgents || SUB_USER_AGENTS)].filter(Boolean))];
+    const uaRetryStatuses = new Set([400, 403, 406, 415, 426, 451]);
     for (const via of [proxyPort || null]) {
-        try {
-            const res = await httpsGet(url, { proxyPort: via || undefined });
-            if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+        let compatRejected = false;
+        let attemptError = null;
+        for (const ua of candidates) {
+            let res;
+            try {
+                res = await fetch(url, { proxyPort: via || undefined, headers: { 'User-Agent': ua } });
+            } catch (error) {
+                attemptError = error;
+                break;
+            }
+            if (res.status !== 200) {
+                attemptError = new Error(`HTTP ${res.status}`);
+                if (uaRetryStatuses.has(res.status)) continue;
+                break;
+            }
             const parsed = parseProxies(res.body);
-            if (!parsed.format) throw new Error('下载到的内容不是 Clash/mihomo 订阅或节点链接');
-            return { parsed, via: via ? `127.0.0.1:${via}` : 'direct', userinfo: res.headers['subscription-userinfo'] || null };
-        } catch (error) {
-            lastError = new Error(`${via ? `经 127.0.0.1:${via}` : '直连'}下载失败：${require('./redact.cjs').redact(error.message)}`);
+            if (!parsed.format) {
+                attemptError = new Error('下载到的内容不是 Clash/mihomo 订阅或节点链接');
+                continue;
+            }
+            if (isClientCompatPayload(parsed)) {
+                compatRejected = true;
+                attemptError = new Error(CLIENT_COMPAT_ERROR);
+                continue;
+            }
+            if (isAllNoticePayload(parsed)) {
+                attemptError = new Error('订阅只有套餐信息，没有可用节点');
+                continue;
+            }
+            return { parsed, via: via ? `127.0.0.1:${via}` : 'direct', userinfo: res.headers['subscription-userinfo'] || null, userAgent: ua };
+        }
+        if (compatRejected) {
+            lastError = new Error(CLIENT_COMPAT_ERROR);
+        } else {
+            lastError = new Error(`${via ? `经 127.0.0.1:${via}` : '直连'}下载失败：${require('./redact.cjs').redact(attemptError ? attemptError.message : '未知错误')}`);
         }
     }
     throw lastError;
@@ -193,9 +269,9 @@ async function addUrl(url, { name, proxyPort, source = 'url' } = {}) {
     const existing = list().find(x => x.url === url);
     if (existing) return refresh(existing.id, { proxyPort });
     const item = { id: newId(), name: name || new URL(url).hostname, kind: 'url', source, url, enabled: true, addedAt: new Date().toISOString() };
-    const { parsed, via, userinfo } = await download(url, { proxyPort });
+    const { parsed, via, userinfo, userAgent } = await download(url, { proxyPort });
     writeProvider(item.id, parsed);
-    return upsert({ ...item, count: parsed.count, format: parsed.format, userinfo, updatedAt: new Date().toISOString(), lastVia: via, lastError: null });
+    return upsert({ ...item, count: parsed.count, format: parsed.format, userinfo, userAgent, updatedAt: new Date().toISOString(), lastVia: via, lastError: null });
 }
 
 function addText(text, { name, source = 'yaml' } = {}) {
@@ -215,9 +291,9 @@ async function refresh(id, { proxyPort } = {}) {
     if (!item) throw new Error(`没有这个订阅：${id}`);
     if (item.kind !== 'url') return item;
     try {
-        const { parsed, via, userinfo } = await download(item.url, { proxyPort });
+        const { parsed, via, userinfo, userAgent } = await download(item.url, { proxyPort, userAgent: item.userAgent });
         writeProvider(id, parsed);
-        return upsert({ ...item, count: parsed.count, format: parsed.format, userinfo, updatedAt: new Date().toISOString(), lastVia: via, lastError: null });
+        return upsert({ ...item, count: parsed.count, format: parsed.format, userinfo, userAgent, updatedAt: new Date().toISOString(), lastVia: via, lastError: null });
     } catch (error) {
         upsert({ ...item, lastError: error.message });
         throw error;
@@ -291,4 +367,4 @@ function importVerge({ dataDir, uids } = {}) {
     return imported;
 }
 
-module.exports = { NOTICE_FILTER, isNotice, maskUrl, parseProxies, parseUserinfo, parseNodeQuota, subscriptionQuota, serverHosts, list, publicView, providerFile, addUrl, addText, addFile, refresh, setEnabled, rename, remove, scanVerge, importVerge, vergeDataDirs };
+module.exports = { NOTICE_FILTER, SUB_USER_AGENTS, CLIENT_COMPAT_ERROR, isNotice, proxyNames, isClientCompatPayload, download, maskUrl, parseProxies, parseUserinfo, parseNodeQuota, subscriptionQuota, serverHosts, list, publicView, providerFile, addUrl, addText, addFile, refresh, setEnabled, rename, remove, scanVerge, importVerge, vergeDataDirs };

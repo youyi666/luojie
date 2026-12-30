@@ -490,7 +490,12 @@ const routes = {
         const proxyPort = await healthy(settings) ? settings.mixedPort : undefined;
         const results = await Promise.all(items.map(async item => {
             try { const updated = await subs.refresh(item.id, { proxyPort }); return { id: item.id, name: item.name, ok: true, count: updated.count }; }
-            catch { return { id: item.id, name: item.name, ok: false, error: '下载失败，请检查服务商链接或网络后重试' }; }
+            catch (error) {
+                const msg = error?.message && /客户端版本过旧|不兼容|只有套餐信息/.test(error.message)
+                    ? error.message
+                    : '下载失败，请检查服务商链接或网络后重试';
+                return { id: item.id, name: item.name, ok: false, error: msg };
+            }
         }));
         if (!results.some(r => r.ok)) return { results, applied: false, error: items.length ? '没有订阅更新成功，仍保留原线路' : '没有已启用的在线订阅' };
         try { const apply = await applyConfig(); return { results, applied: apply.reloaded }; }
