@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#141416">
+    <title>络阶 · 网络控制台</title>
+    <link rel="icon" href="brand/icon.svg" type="image/svg+xml">
+    <link rel="icon" href="brand/favicon-32.png" sizes="32x32">
+    <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="style.css">
+    <script src="shared/family-kit.js"></script>
+    <script src="shared/icons.js"></script>
+  </head>
+  <body>
+    <div class="workspace" id="workspace">
+      <aside class="sidebar">
+        <div class="brand"><img width="38" height="38" src="brand/icon.svg" alt=""><b>络阶</b></div>
+        <div id="statusPill" class="pill" role="status">正在连接</div>
+        <nav id="primary" aria-label="主导航">
+          <button data-section="overview" data-ic="view-grid">概览</button>
+          <button data-section="nodes" data-ic="route">节点与订阅</button>
+          <button data-section="health" data-ic="stethoscope">网络诊断</button>
+          <button data-section="prefs" data-ic="settings">设置</button>
+        </nav>
+        <div class="sidebar-info">
+          <div><i data-icon="server"></i><span id="engineVersion">正在读取内核</span></div>
+          <div id="daemonStatus" role="status">正在连接面板服务</div>
+        </div>
+      </aside>
+      <main id="workspaceMain" tabindex="-1">
+        <div class="content">
+          <header class="page-bar"><h1 id="pageTitle">概览</h1><nav aria-label="页内导航" id="sections"></nav></header>
+          <div id="previewNotice" class="notice" hidden>当前为只读预览，可查看状态、检测网站和测试线路。线路切换及订阅修改需在正式面板执行。</div>
+          <div id="developmentNotice" class="notice" hidden>开发面板 · 操作会实际修改设置。</div>
+          <div id="pageError" class="notice bad" hidden role="alert"></div>
+          <div id="guardBanner" class="notice bad" hidden role="alert"><span id="guardBannerText"></span> <button type="button" data-go="guard">查看出口保护</button></div>
+          <div id="dAlert" class="notice warning" role="alert" hidden><span></span><button data-go="health">查看诊断</button></div>
+          <section class="view" data-panel="home" aria-labelledby="pageTitle" hidden>
+            <article class="card hero">
+              <svg class="orbit" viewBox="0 0 320 144" aria-hidden="true" fill="none">
+                <defs>
+                  <radialGradient id="sphere" cx="70%" cy="20%" r="80%"><stop stop-color="currentColor" stop-opacity=".19"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+                  <linearGradient id="linkFade"><stop stop-color="currentColor" stop-opacity="0"/><stop offset=".42" stop-color="currentColor"/><stop offset=".72" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+                </defs>
+                <g transform="translate(165 97) rotate(-23)" stroke="currentColor" stroke-width=".8" opacity=".56">
+                  <circle r="82" fill="url(#sphere)"/>
+                  <ellipse rx="22" ry="82"/><ellipse rx="44" ry="82"/><ellipse rx="63" ry="82"/><ellipse rx="76" ry="82"/>
+                  <ellipse cy="-72" rx="39.24" ry="2.00"/><ellipse cy="-52" rx="63.40" ry="4.22"/><ellipse cy="-28" rx="77.07" ry="6.89"/><ellipse cy="0" rx="82.00" ry="10.00"/><ellipse cy="28" rx="77.07" ry="6.89"/><ellipse cy="52" rx="63.40" ry="4.22"/><ellipse cy="72" rx="39.24" ry="2.00"/>
+                </g>
+                <path d="M0 113C85 145 241 88 311 15" stroke="url(#linkFade)" stroke-width="1.5"/>
+                <path d="M0 130C74 110 163 13 311 72" stroke="url(#linkFade)" stroke-dasharray="3 5"/>
+                <g fill="currentColor"><circle cx="97" cy="111" r="3.7"/><circle cx="221" cy="54" r="3.2"/><circle cx="193" cy="80" r="4.3"/></g>
+              </svg>
+              <div class="hero-copy">
+                <div class="eyebrow"><span class="signal"></span>Windows 系统代理<span id="dTime" hidden></span></div>
+                <h2 id="simpleHeadline">正在读取系统代理…</h2><p id="dDesc" class="muted">正在核对接入设置</p>
+              </div>
+              <button type="button" class="switch" role="switch" data-do="power" aria-label="系统代理" aria-checked="false" disabled></button>
+            </article>
+            <div id="subscriptionAlert" class="notice warning" role="status" hidden>
+              <span></span><button data-go="subs">管理订阅</button>
+            </div>
+            <div class="split">
+              <article class="card current">
+                <div class="spread"><h2><i data-icon="globe"></i>当前节点</h2><button data-do="test" class="text-btn" data-ic="antenna">测速</button></div>
+                <button id="dCurrent" class="node-pick" data-do="drawer" aria-expanded="false" aria-controls="dDrawer">
+                  <span><b id="dNode">正在读取</b><small><span id="dProtocol"></span><span id="dDelay" class="d-latency"></span></small></span><i data-icon="forward"></i>
+                </button>
+                <div class="spread subscription-link"><button id="dSub" class="text-btn" data-go="subs"></button><span id="dQuota"></span></div>
+              </article>
+              <article class="card routing">
+                <h2><i data-icon="sliders"></i>分流模式</h2>
+                <div class="segments" role="group" aria-label="分流模式"><button data-mode="rule" data-do="mode" disabled>智能分流</button><button data-mode="global" data-do="mode" disabled>全局代理</button><button data-mode="direct" data-do="mode" disabled>直连</button></div>
+                <p id="dMode" class="muted"></p>
+                <div class="spread tun"><div><b>TUN 全机接管</b><small id="dTunText"></small></div><button type="button" class="switch" role="switch" data-do="tun" aria-label="TUN 全机接管" aria-checked="false" disabled></button></div>
+              </article>
+            </div>
+            <div id="homeChoices">
+              <article class="card route-editor" id="routeEditor">
+                <div class="spread">
+                  <h2><i data-icon="route"></i><span id="policyTitle">默认线路</span></h2>
+                  <span class="muted" id="policyStatus" aria-live="polite"></span>
+                </div>
+                <div class="policy-fields">
+                  <label>使用订阅<select id="lineSubscription"></select></label>
+                  <label>地区偏好<select id="lineRegion"></select></label>
+                  <label>选线方式<select id="lineMethod"><option value="automatic">自动优选</option><option value="manual">固定节点</option></select></label>
+                  <button type="button" class="primary" id="btnLineAuto" disabled>应用选线</button>
+                </div>
+                <label id="pinField" hidden>固定节点<select id="pinnedNode"></select></label>
+                <div class="policy-footer">
+                  <details id="policyMore">
+                    <summary>故障切换与筛选</summary>
+                    <label class="check" id="pinFailoverField" hidden><input id="pinFailover" type="checkbox">固定节点断开时使用同地区备用，恢复后自动切回</label>
+                    <label class="check" id="autoFallbackField"><input id="lineFallback" type="checkbox">首选地区不可用时，允许同一订阅范围内的其他地区</label>
+                    <fieldset><legend>排除地区</legend><div class="exclusions" id="lineExclusions"></div></fieldset>
+                    <label>倍率上限<input id="lineMax" type="number" step="any" min="0.01" max="100" placeholder="不限，设置后会过滤未标注倍率的节点"></label>
+                    <p class="muted" id="qualityHint">地区和倍率按节点名称识别。备用线路遵守订阅范围和筛选条件。</p>
+                  </details>
+                  <span id="regionNotice" class="muted"></span>
+                </div>
+                <p id="policyError" class="warnText" role="alert" hidden></p>
+              </article>
+            </div>
+            <article class="card telemetry">
+              <div class="spread"><h2><i data-icon="chart"></i>实时流量</h2><button data-go="health" class="text-btn" id="dHealth">正在核对</button></div>
+              <div class="telemetry-body">
+                <div class="speeds"><div><span class="down"><i data-icon="download"></i>下载</span><strong id="dDown">—</strong></div><div><span class="up"><i data-icon="upload"></i>上传</span><strong id="dUp">—</strong></div></div>
+                <div class="plot">
+                  <svg viewBox="0 0 180 46" preserveAspectRatio="none" role="img" aria-label="最近的下载与上传速率">
+                    <polyline id="dDownGraph" class="down" points=""/><polyline id="dUpGraph" class="up" points=""/>
+                  </svg><small id="graphWait">等待流量采样</small>
+                </div>
+              </div>
+              <div class="app-foot"><i data-icon="monitor"></i><span id="simpleApps"></span></div>
+            </article>
+            <details class="card"><summary>订阅额度与应用分流</summary>
+              <div id="networkQuickFacts" class="facts"></div><div id="scopeRoutes"></div>
+              <div class="row"><button id="btnGoLines">管理线路</button><button id="btnGoSubs">管理订阅</button></div>
+            </details>
+          </section>
+          <section class="view" data-panel="usage" aria-labelledby="pageTitle" hidden>
+            <div class="usage-toolbar">
+              <div class="periods" role="group" aria-label="统计周期">
+                <button type="button" data-days="7">近 7 天</button>
+                <button type="button" data-days="14" class="on" aria-pressed="true">近 14 天</button>
+                <button type="button" data-days="30">近 30 天</button>
+              </div>
+              <label>截至 <input id="usageEnd" type="date" aria-label="统计结束日期"></label>
+              <button type="button" id="btnUsageLatest">最新记录</button>
+              <button type="button" id="btnUsageRefresh" data-ic="refresh">刷新记录</button>
+            </div>
+            <p id="usageRange" class="muted" aria-live="polite">正在读取记录…</p>
+            <div id="usageError" class="notice bad" hidden></div>
+            <div id="usageContent" aria-busy="true">
+              <div id="usageSummary" class="metrics"></div>
+              <div class="chart-grid">
+                <article class="card"><div class="card-heading"><h2>用量走势</h2><span class="muted">Token · 含缓存</span></div><div id="tokenChart"></div></article>
+                <article class="card"><div class="card-heading"><h2>费用走势</h2><span class="muted">人民币 · API 等价折算</span></div><div id="costChart"></div></article>
+              </div>
+              <div class="chart-grid">
+                <article class="card"><div class="card-heading"><h2>消耗分布</h2><label>按 <select id="usageMetric"><option value="tokens">Token</option><option value="costCny">费用折算</option></select></label></div><div id="usageBreakdown"></div></article>
+                <article class="card"><div class="card-heading"><h2>设备与记录更新时间</h2></div><div id="usageHosts"></div></article>
+              </div>
+              <details class="card">
+                <summary>按日明细与统计口径</summary>
+                <div class="tableWrap">
+                  <table>
+                    <caption class="muted">仅统计已接入来源；空白不表示零消耗</caption>
+                    <thead><tr><th>日期</th><th>Token</th><th>费用折算</th><th>请求／会话</th></tr></thead>
+                    <tbody id="usageDaily"></tbody>
+                  </table>
+                </div>
+                <ul id="usageNotes" class="muted"></ul>
+              </details>
+            </div>
+          </section>
+          <section class="view" data-panel="nodes" aria-labelledby="pageTitle" hidden>
+            <article class="card"><div class="spread"><h2>线路选择</h2><button data-go="subs" class="text-btn" data-ic="plus">管理订阅</button></div>
+              <div class="line-controls">
+                <label>为谁选择线路
+                  <select id="lineScope">
+                    <option value="default">默认线路</option>
+                    <option value="openai">ChatGPT / Codex</option>
+                    <option value="claude">Claude</option>
+                    <option value="gemini">Gemini</option>
+                    <option value="github">GitHub</option>
+                  </select>
+                </label>
+                <div id="lineCurrent" class="grow"></div>
+                <button type="button" id="btnLineFollow">跟随默认线路</button>
+              </div>
+              <p id="lineAutomation" class="muted"></p>
+              <div id="nodeChoices"></div>
+            </article>
+            <article class="card">
+              <div class="spread"><h2>可用节点 <span id="nodeCount"></span></h2>
+                <button type="button" id="btnTestAll" class="primary" data-ic="refresh">测试全部线路</button></div>
+              <div class="row">
+                <label class="grow">测试地址<input id="lineTestUrl" value="https://www.gstatic.com/generate_204" aria-label="线路测试地址"></label>
+                <label>筛选线路<input id="nodeFilter" placeholder="名称、地区或订阅"></label>
+              </div>
+              <p class="muted" id="qualityStats" hidden></p>
+<p id="lineTestNote" class="muted" aria-live="polite">尚未进行本次测试；已有延迟仅作历史参考。</p>
+              <div id="lineRecommendation" class="notice" hidden></div>
+              <div class="node-grid" id="nodeRows"></div>
+            </article>
+          </section>
+          <section class="view" data-panel="subs" aria-labelledby="pageTitle" hidden>
+            <div class="spread"><div><h2>我的订阅</h2><p id="dSync" class="muted"></p></div><button id="btnRefreshSubs" data-ic="refresh">更新已启用订阅</button></div>
+            <div id="subscriptionCards" class="plan-grid"></div>
+            <p id="subRefreshOut" class="muted" aria-live="polite"></p>
+            <article class="card"><h2>添加订阅</h2>
+              <form id="quickSubForm">
+                <label>订阅链接<input id="subUrl" type="url" pattern="https://.+" placeholder="https://…" autocomplete="off" required></label>
+                <label>名称<input id="subName" placeholder="例如 主用服务商（可选）"></label>
+                <button id="btnSubAdd" type="submit" class="primary">添加并启用</button>
+              </form>
+              <p id="subAddProgress" class="muted" aria-live="polite"></p>
+              <div id="subAddResult" class="notice" hidden></div>
+            </article>
+            <details class="card">
+              <summary>其它添加方式</summary>
+              <div class="grid extra-import">
+                <div>
+                  <h3>从 Clash Verge 导入</h3>
+                  <p class="muted">导入后自动应用，原软件的订阅保持原状。</p>
+                  <button type="button" id="btnVergeScan">查找已有订阅</button>
+                  <div id="vergeList"></div>
+                </div>
+                <div>
+                  <h3>粘贴配置或节点链接</h3>
+                  <label>服务商提供的内容<textarea id="subText" rows="5" placeholder="Clash 配置，或 ss://、vmess:// 等节点链接"></textarea></label>
+                  <button type="button" id="btnSubText" class="primary">校验并启用</button>
+                </div>
+              </div>
+            </details>
+          </section>
+          <section class="view" data-panel="health" aria-labelledby="pageTitle" hidden>
+            <article class="card">
+              <div class="spread"><h2>运行检查</h2><button id="btnReady" class="primary" hidden>连接网络服务</button></div>
+              <div id="dChecks" class="check-list"></div>
+              <div class="spread entry"><b id="dDns">DNS 尚未单独检测</b><button data-do="dns">检测 DNS</button></div>
+              <div id="readyResult" class="notice" hidden></div>
+              <div class="row"><button data-do="heal" class="primary" data-ic="wrench">修复线路</button><button data-do="recover" disabled>还原接入设置</button><button data-do="copy" data-ic="copy">复制脱敏报告</button></div>
+            </article>
+            <article class="card">
+              <div class="spread"><h2>关注的网站</h2><button data-do="sites" data-ic="refresh">检测网站</button></div>
+              <div id="simpleSites"></div>
+              <p class="muted" id="dNote"></p>
+              <button id="btnGoDiagnose">网站排障与分流规则</button>
+            </article>
+            <section id="startupCheck" class="card startup-check" aria-labelledby="startupHeadline">
+              <div class="spread">
+                <div><span class="eyebrow">启动检查</span><h2 id="startupHeadline">正在检查使用环境…</h2></div>
+                <button id="btnStartupCheck" type="button" class="small" data-ic="refresh">重新检查</button>
+              </div>
+              <p id="startupSummary" class="muted" role="status" aria-live="polite">正在核对安装文件、订阅、运行状态与权限。</p>
+              <div id="startupIssues"></div>
+              <details><summary>查看完整检查</summary><ul id="startupChecks" class="startup-checks"></ul><p class="muted">这里核对安装、配置与当前状态；实际网站连通和出口检测会在连接时进行。</p></details>
+            </section>
+          </section>
+          <section class="view" data-panel="diagnose" aria-labelledby="pageTitle" hidden>
+            <article class="card"><h2>检测网站与实际出站</h2>
+              <form id="diagnoseForm" class="diagnose-form">
+                <label class="grow">需要检查的网站<input id="diagnoseUrl" placeholder="例如 chatgpt.com" required></label>
+                <button id="btnDiagnose" class="primary" type="submit">开始检测</button>
+              </form>
+              <label class="muted"><input type="checkbox" id="compareDirect"> 同时测试直连，目标网站可能看到本机出口 IP</label>
+              <p class="muted">仅检测公开 HTTPS 地址，不携带浏览器登录信息。</p>
+            </article>
+            <div id="diagnoseProgress" class="notice" hidden aria-live="polite">正在检测连接并核对实际出站…</div>
+            <div id="diagnoseResult"></div>
+            <p class="muted" id="diagnoseEmpty">检测后可查看访问结果、命中规则及应用连接。</p>
+            <article class="card">
+              <div class="spread"><h2 id="networkHeadline">正在读取网站状态</h2><button id="btnHomeCheck">检测关注网站</button></div>
+              <p class="muted" id="siteCheckNote"></p><p id="networkExplanation" class="muted"></p>
+              <div id="siteList"></div>
+              <details class="site-editor">
+                <summary>管理关注网站</summary>
+                <form id="siteForm" class="row">
+                  <label class="grow">网站地址<input id="siteUrl" placeholder="例如 x.com" required></label>
+                  <label>显示名称<input id="siteName" placeholder="可选"></label>
+                  <button class="primary" type="submit">添加</button>
+                </form>
+                <div id="siteManageList"></div>
+              </details>
+            </article>
+          </section>
+          <section class="view" data-panel="capture" aria-labelledby="pageTitle" hidden>
+            <article class="card">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">网站依赖补全</span>
+                  <h2>应用打开了，还有部分内容加载不了？</h2>
+                  <p class="muted">开始监听后，在已接入的应用里操作一次。连接记录和新增日志中的公共域名会列在下方，由你确认要补充哪些代理规则。</p>
+                </div>
+              </div>
+              <div class="row">
+                <label>监听时长
+                  <select id="captureSeconds">
+                    <option value="30">30 秒</option>
+                    <option value="60">60 秒</option>
+                    <option value="90">90 秒</option>
+                  </select>
+                </label>
+                <button type="button" id="btnCaptureStart" class="primary">开始监听</button>
+                <button type="button" id="btnCaptureStop" hidden>结束并查看结果</button>
+              </div>
+              <p id="captureProgress" class="muted" aria-live="polite">尚未开始。监听不修改规则，也不会自动启动或关闭其它应用。</p>
+              <div id="captureDomains"></div>
+              <button type="button" id="btnCaptureApply" hidden>将勾选域名加入代理规则</button>
+              <p id="captureApplyResult" class="muted" aria-live="polite"></p>
+            </article>
+            <article class="card">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">旧链路迁移</span>
+                  <h2>准备替换自动化项目里的旧代理？</h2>
+                  <p class="muted">先检查系统、Git、用户环境和旧端口的依赖，再逐项迁移。检查结果不会被当作迁移已完成。</p>
+                </div>
+                <button type="button" id="btnMigrationAudit">检查迁移依赖</button>
+              </div>
+              <div id="migrationResult"><p class="muted">这一步只读取状态，不会更改 17997 或旧项目的配置。</p></div>
+            </article>
+          </section>
+          <section class="view" data-panel="logs" aria-labelledby="pageTitle" hidden>
+            <article class="card"><h2>最近动态</h2><p id="dLog"></p></article>
+            <article class="card"><h2>服务日志</h2>
+              <div class="row">
+                <button type="button" data-log="mihomo" class="logBtn">查看网络日志</button>
+                <button type="button" data-log="watchdog" class="logBtn">查看恢复记录</button>
+              </div>
+              <pre id="logText" class="out"></pre></article>
+          </section>
+          <section class="view" data-panel="prefs" aria-labelledby="pageTitle" hidden>
+            <article class="card"><h2>常规</h2>
+              <div class="spread entry"><div><b>登录后自动启动</b><small id="startupState">正在读取登录设置</small></div><button type="button" class="switch" role="switch" data-do="startup" aria-label="登录后自动启动" aria-checked="false" disabled></button></div>
+              <div class="spread entry"><b>混合监听端口</b><button data-do="port" data-ic="copy" title="复制代理地址"><span id="dPort">—</span></button></div>
+              <div class="spread entry"><span>全机接管</span><button data-go="home" class="text-btn">在概览管理</button></div>
+              <p class="muted" id="applicationProxyResult"></p><p class="muted" id="applicationProxyChecks"></p>
+            </article>
+            <article class="card"><h2>代理地址与接入范围</h2>
+              <div id="accessSettings"></div>
+              <details><summary>单独管理 Windows 浏览器代理</summary>
+                <p class="muted">会影响使用系统代理的浏览器和应用。接入前保存原值；还原时若发现其它软件改过设置，会保留它的新设置并提示你处理。</p>
+                <p id="systemProxyState" class="notice">状态待确认</p>
+                <div class="row">
+                  <button type="button" id="btnSystemApply">接入系统浏览器</button>
+                  <button type="button" id="btnSystemRestore">还原原代理设置</button>
+                </div>
+                <p id="systemProxyResult" class="muted" aria-live="polite"></p></details></article>
+            <article class="card"><h2>终端与 Git</h2>
+              <div class="row">
+                <select id="injTool" aria-label="选择应用"><option value="">全部工具</option></select>
+                <select id="injShell" aria-label="选择终端"><option>powershell</option><option>cmd</option><option>bash</option></select>
+                <button type="button" id="btnSnippet">生成终端命令</button>
+                <button type="button" id="btnCopy" data-ic="copy">复制命令</button>
+              </div>
+              <pre id="snippet" class="out"></pre>
+              <div class="row">
+                <button type="button" id="btnUserApply">为后续启动的应用设置用户代理</button>
+                <button type="button" id="btnUserRestore">还原用户代理</button>
+                <button type="button" id="btnGitApply">设置 Git 代理</button>
+                <button type="button" id="btnGitRestore">还原 Git 代理</button>
+              </div>
+              <p id="advancedState" class="muted"></p><pre id="advOut" class="out"></pre></article>
+          </section>
+          <section class="view" data-panel="access" aria-labelledby="pageTitle" hidden>
+            <p id="accessStatus" class="notice" aria-live="polite">正在读取接入状态…</p>
+            <div id="aiLaunchNotice" class="ai-launch-notice" hidden>
+              <span id="launchNoticeIcon" aria-hidden="true"></span>
+              <div class="notice-content">
+                <h3 id="launchNoticeTitle">启动结果</h3>
+                <div id="launchNoticeDetails"></div>
+              </div>
+              <button type="button" id="btnCloseLaunchNotice" class="small">收起</button>
+            </div>
+            <article class="card client-launch-card">
+              <details>
+                <summary>应用快捷入口（可选）</summary>
+                <p class="muted">普通应用按域名分流。需要把整个网页流程及辅助域名统一送入独立沙盒时，使用下面的快捷入口。</p>
+                <div class="client-actions">
+                  <button type="button" id="btnQuickOpenClaude">Claude · 整窗独立出口</button>
+                  <button type="button" id="btnQuickOpenChatGPT">ChatGPT · 整窗独立出口</button>
+                  <button type="button" id="btnQuickAntigravity">打开 Antigravity</button>
+                  <button type="button" id="btnQuickClaudeTerminal">Claude 终端</button>
+                </div>
+                <details>
+                  <summary>客户端接入与连接证据</summary>
+                  <div class="row">
+                    <button type="button" id="btnRefreshAppProxy" data-ic="refresh">刷新后台连接</button>
+                    <button type="button" id="btnQuickTestGemini">测试本机 Gemini 中转</button>
+                  </div>
+                  <div id="applicationProxyClients"></div>
+                  <p class="muted">认可出口：<span id="quickResidentialIp">尚未检测</span></p>
+                  <p class="muted">最近检测：<span id="quickClaudeDelay">尚未检测</span></p>
+                  <p class="muted">AI 接入：<span id="quickOpenaiNode">读取中…</span></p>
+                  <p class="muted" id="quickOpenaiDelay">以真实回复与后台连接为准</p>
+                </details>
+              </details>
+            </article>
+            <div class="chart-grid">
+              <article class="card access-card">
+                <span class="eyebrow">推荐 · 独立浏览器</span>
+                <h2>直接打开关注的网站</h2>
+                <p class="muted">使用独立浏览器配置和明确的代理地址。无需修改普通浏览器或 Windows 代理，第一次使用需要在新窗口重新登录网站。</p>
+                <div class="row">
+                  <label>浏览器
+                    <select id="accessBrowser">
+                      <option value="auto">自动选择</option>
+                      <option value="edge">Microsoft Edge</option>
+                      <option value="chrome">Google Chrome</option>
+                    </select>
+                  </label>
+                  <button type="button" id="btnAccessBrowser" class="primary">打开代理浏览器</button>
+                </div>
+                <p class="muted">未启用独立出口时走订阅自动池；启用独立出口后仅在 Protected 且租约有效时放行。</p>
+              </article>
+              <article class="card access-card">
+                <span class="eyebrow">开发应用</span>
+                <h2>终端与 Codex</h2>
+                <p class="muted">新终端会带上代理环境。Codex Desktop 需要先自行关闭旧窗口，再通过这里启动；本软件不会关闭你正在工作的窗口。</p>
+                <div class="row">
+                  <button type="button" id="btnTerminal" class="primary" data-ic="terminal">打开接入终端</button>
+                  <button type="button" id="btnCodex">启动 Codex Desktop</button>
+                </div>
+                <p id="accessResult" class="muted" aria-live="polite"></p>
+                <hr>
+                <h3>确认 Codex 真正用上代理</h3>
+                <p class="muted">发送一条最小测试请求，可能计入账号用量。固定回复和本次进程的实际代理证据会分别报告，不读取你的项目文件。</p>
+                <button type="button" id="btnCodexCheck">验证 Codex 连接</button>
+                <div id="codexCheckResult" class="job-result" aria-live="polite"></div>
+              </article>
+            </div>
+            <article class="card">
+              <h2>独立客户端沙盒</h2>
+              <p id="sandboxState" class="notice" aria-live="polite">正在检查启动门禁…</p>
+              <p class="muted">新启动的独立浏览器配置为：禁用扩展与 QUIC、限制 DNS 解析、禁止未代理 WebRTC UDP。仅本机授权回调可绕过代理。</p>
+              <div class="row">
+                <button type="button" id="btnBrowserFresh">新建并切换沙盒</button>
+                <button type="button" id="btnBrowserReset">重置当前沙盒并打开</button>
+              </div>
+              <p class="muted">重置会清除当前独立沙盒的 Cookie、Storage 与缓存；请先关闭其全部窗口与后台进程。新建保留旧沙盒。</p>
+              <hr>
+              <form id="clientEnvForm">
+                <div class="row">
+                  <label class="grow">子进程时区<input id="clientTimezone" placeholder="留空跟随系统，例如 America/New_York" maxlength="100"></label>
+                  <label class="grow">语言<input id="clientLang" placeholder="留空跟随系统，例如 en_US.UTF-8" maxlength="100"></label>
+                </div>
+                <label class="check"><input type="checkbox" id="clientTelemetry"> 最小化遥测与非必要流量</label>
+                <p class="muted">开启后注入官方退出变量，包括 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1；仅对下次启动的子进程生效。</p>
+                <button id="btnClientEnvSave" type="submit">保存客户端环境</button>
+              </form>
+              <hr>
+              <h3>安全打开 OAuth 授权页</h3>
+              <p id="oauthOpenerState" class="muted"></p>
+              <form id="authOpenForm" autocomplete="off">
+                <label>完整 HTTPS 授权地址<input id="authOpenUrl" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴终端打印的完整 URL，包含全部查询参数"></label>
+                <button id="btnOpenAuth" type="submit">在保护沙盒中打开</button>
+              </form>
+              <p class="muted">地址不会保存到面板偏好或本软件日志；提交后清空输入。Windows start / 系统浏览器调用可能忽略 BROWSER，请使用这里或 adp open-auth。</p>
+              <hr>
+              <button type="button" id="btnClaudeCheck">只读检查 Claude 连接</button>
+              <p class="muted">只请求公共端点并核对本次连接路线，不读取身份凭据、不调用模型、不自动解锁保护。</p>
+              <div id="claudeCheckResult" aria-live="polite"></div>
+            </article>
+          </section>
+          <section class="view" data-panel="residential" aria-labelledby="pageTitle" hidden>
+            <article class="card residential-card" id="residentialCard">
+              <span class="eyebrow">AI 独立出口（可选）</span>
+              <h2 id="residentialHeadline">正在读取 AI 连接状态…</h2>
+              <p id="residentialExitState" class="notice" aria-live="polite"></p>
+              <p id="residentialSummary" class="muted"></p>
+              <details>
+                <summary>单独检测或暂停 AI 专线</summary>
+                <p class="muted">总开关与「修复线路」均包含出口检测。仅在单独排查独立 IP 时使用这里。</p>
+                <div class="row">
+                  <button type="button" id="btnCheckResidential" data-ic="refresh">重新检测并连接 AI</button>
+                  <button type="button" id="btnHomePauseAI" class="danger">暂停 AI 连接</button>
+                </div>
+              </details>
+              <details id="residentialEditor">
+                <summary>选配或管理独立 IP</summary>
+                <p class="muted">不开启时，AI 与海外网页统一走订阅高可用自动池；有住宅代理需求时填写下方资料即可开启（出口 IP 可留空）。资料只保存在本机。</p>
+                <form id="residentialForm" autocomplete="off">
+                  <div class="residential-fields">
+                    <label>代理入口 IP 或域名<input id="residentialServer" placeholder="例如 gateway.example.com" required maxlength="253" spellcheck="false"></label>
+                    <label>代理端口<input id="residentialPort" type="number" min="1" max="65535" required></label>
+                    <label>代理账号<input id="residentialUsername" required maxlength="500" spellcheck="false"></label>
+                    <label>代理密码<input id="residentialPassword" type="password" autocomplete="new-password" placeholder="首次填写；原入口留空保留"></label>
+                    <label>认可的公网出口 IPv4（可选）<input id="residentialExpectedIp" placeholder="留空不限制固定 IP；填写则仅放行该 IP" spellcheck="false"></label>
+                    <label>前置机场线路<select id="residentialDialer" required><option value="AI_FRONT_POOL">自动优选前置池（推荐）</option></select></label>
+                  </div>
+                  <p id="residentialFrontHint" class="muted" aria-live="polite"></p>
+                  <button id="btnResidentialFrontRefresh" type="button" class="small" data-ic="refresh">刷新前置节点</button>
+                  <label class="check-line"><input id="residentialAutoResume" type="checkbox" checked> 检测通过自动放行，网络闪断恢复后自动重连</label>
+                  <details>
+                    <summary>恢复策略</summary>
+                    <p class="muted">开启自动放行后，检测到可用出口会直接放行；出现非认可的陌生出口 IP 时会立即拦截保护。</p>
+                    <div class="residential-fields">
+                      <label>检测间隔（秒）<input id="residentialInterval" type="number" min="5" max="60" value="30" required></label>
+                      <label>最高出口检测耗时（毫秒）<input id="residentialLatency" type="number" min="500" max="15000" value="10000" required></label>
+                      <label>出口检测相邻波动（毫秒）<input id="residentialJitter" type="number" min="100" max="15000" value="5000" required></label>
+                    </div>
+                  </details>
+                  <div class="row">
+                    <button id="btnResidentialSave" class="primary" type="submit">保存并启用独立 IP</button>
+                    <button id="btnResidentialDisable" type="button">停用独立 IP（改走订阅自动池）</button>
+                  </div>
+                </form>
+              </details>
+              <p id="residentialSaveResult" class="muted" aria-live="polite"></p>
+            </article>
+            <button class="sub-link" data-go="guard">管理独立出口保护</button>
+          </section>
+          <section class="view" data-panel="guard" aria-labelledby="pageTitle" hidden>
+            <div class="spread"><h2>独立出口保护</h2>
+              <button type="button" id="btnGuardNotify">允许浏览器桌面提醒</button></div>
+            <article class="card">
+              <h2 id="guardHeadline">正在读取保护状态…</h2>
+              <p id="guardReason" aria-live="polite"></p>
+              <div id="guardFacts" class="quick-facts"></div>
+              <div id="guardPlatforms" class="quick-facts"></div>
+              <p class="muted">平台探测单独显示；认证响应不代表模型可用，单个平台受限不会暂停其它受保护连接。</p>
+              <div class="row">
+                <button type="button" id="btnGuardCheck" data-ic="refresh">立即检测</button>
+                <button type="button" id="btnGuardResume" class="primary">确认恢复 AI 连接</button>
+                <button type="button" id="btnGuardPause" class="danger">立即暂停 AI 连接</button>
+              </div>
+              <p id="guardRecovery" class="muted"></p>
+            </article>
+            <div class="grid2">
+              <article class="card">
+                <h2>使用哪一个固定出口？</h2>
+                <form id="guardForm">
+                  <label>固定线路<select id="guardNode" required><option value="">先连接网络，再选择线路</option></select></label>
+                  <label>认可的公网出口 IP（可选）<input id="guardIp" placeholder="留空不限制固定 IP；填写则仅放行该 IP" autocomplete="off"></label>
+                  <button id="btnGuardUseIp" type="button" class="small">将本次观测 IP 填入，供我核对</button>
+                  <p class="muted">只会填写，不会自动恢复。请确认这是你认可的出口；本软件未验证住宅、独享或 IP 信誉。</p>
+                  <fieldset>
+                    <legend>平台连通检测（单独显示结果）</legend>
+                    <div class="row">
+                      <label><input type="checkbox" name="guardTool" value="openai" checked> GPT / Codex</label>
+                      <label><input type="checkbox" name="guardTool" value="claude" checked> Claude</label>
+                      <label><input type="checkbox" name="guardTool" value="gemini" checked> Gemini</label>
+                      <label><input type="checkbox" name="guardTool" value="grok"> Grok</label>
+                    </div>
+                  </fieldset>
+                  <div class="row">
+                    <label>检测间隔（秒）<input id="guardInterval" type="number" min="5" max="60" value="30" required></label>
+                    <label>最高出口检测耗时（毫秒）<input id="guardLatency" type="number" min="500" max="15000" value="10000" required></label>
+                    <label>出口检测相邻波动（毫秒）<input id="guardJitter" type="number" min="100" max="15000" value="5000" required></label>
+                  </div>
+                  <label class="check-line"><input id="guardAutoResume" type="checkbox" checked> 原出口恢复后自动连接（手动暂停除外）</label>
+                  <label>异常时如何处理
+                    <select id="guardAction">
+                      <option value="pause">断开并暂停受保护入口的所有连接（推荐）</option>
+                      <option value="close">暂停连接，并关闭下方明确加入的 AI 进程</option>
+                    </select>
+                  </label>
+                  <div class="row">
+                    <button id="btnGuardSave" class="primary" type="submit">保存并启用保护</button>
+                    <button id="btnGuardDisable" type="button">停用出口守护</button>
+                  </div>
+                </form>
+                <p id="guardSaveResult" class="muted" aria-live="polite"></p>
+              </article>
+              <article class="card">
+                <h2>哪些应用受到保护？</h2>
+                <p>启用并恢复后，从“应用接入”重新打开独立浏览器或终端；新进程将使用下面的保护地址。</p>
+                <p><code id="guardProxy"></code></p>
+                <p id="guardScope" class="muted"></p>
+                <p class="notice">已经打开的应用不会自动改用此地址。普通代理入口、忽略代理的应用，以及其它 VPN/TUN 不受此入口保护。暂停指断开网络连接，不会冻结软件的本地任务。</p>
+                <h3>可选：异常时关闭指定 AI 进程</h3>
+                <p class="muted">只支持可确认身份的独立 AI 进程，不关闭共享浏览器或 VS Code。关闭会中断任务；不会自动重启。</p>
+                <form id="guardAppForm" class="row">
+                  <label class="grow">选择 AI 软件<select id="guardPid" required><option value="">请选择运行中的 AI 软件</option></select></label>
+                  <button id="btnGuardRegister" type="submit">加入关闭名单</button>
+                </form>
+                <div class="row">
+                  <button type="button" id="btnGuardAppsRefresh" class="small" data-ic="refresh">刷新软件列表</button>
+                  <span id="guardAppHint" class="muted"></span>
+                </div>
+                <div id="guardApps"></div>
+              </article>
+            </div>
+            <article class="card">
+              <h2>通知与历史记录</h2>
+              <p id="guardNotification" class="muted"></p>
+              <p class="muted">历史记录用于排障，当前连接状态以上方实时状态为准。</p>
+              <details><summary>展开历史检测与暂停记录</summary><div id="guardAlerts"></div></details>
+              <p class="muted">通过多独立 HTTPS 服务比对出口 IP；单源超时自动降级放行，仅在检测到明确冲突 IP 时安全拦截；网络短暂抖动时后台自动刷新前置节点并快速重试。</p>
+            </article>
+          </section>
+          <section class="view" data-panel="settings" aria-labelledby="pageTitle" hidden>
+            <article class="card">
+              <div class="spread"><h2>自动切线与手机通知（ntfy）</h2><button type="button" id="btnFailoverCheck" data-ic="refresh">立即检测连通</button></div>
+              <p id="failoverStatusText" class="notice" aria-live="polite">正在读取实时连通状态…</p>
+              <form id="ntfyForm" autocomplete="off">
+                <div class="row">
+                  <label class="check"><input id="ntfyEnabled" type="checkbox" checked>启用掉线手机通知（ntfy，直连发送）</label>
+                  <label class="check"><input id="ntfyOnSwitch" type="checkbox" checked>自动切线时也通知手机</label>
+                </div>
+                <div class="residential-fields">
+                  <label>ntfy 服务器<input id="ntfyServer" placeholder="https://ntfy.sh" maxlength="256" spellcheck="false"></label>
+                  <label>ntfy 主题<input id="ntfyTopic" placeholder="留空自动读取环境变量 NTFY_TOPIC（或外部 .env 配置）" maxlength="128" spellcheck="false"></label>
+                  <label>重复告警冷却（秒）<input id="ntfyCooldown" type="number" min="30" max="3600" value="300" required></label>
+                </div>
+                <p id="ntfySourceHint" class="muted"></p>
+                <div class="row">
+                  <button type="submit" id="btnNtfySave" class="primary">保存通知设置</button>
+                  <button type="button" id="btnNtfyTest">发送测试通知到手机</button>
+                </div>
+                <p id="ntfyResult" class="muted" aria-live="polite"></p>
+              </form>
+            </article>
+            <article class="card"><div class="spread"><h2>代理内核</h2><button id="btnCheckUpdates" data-ic="refresh">检查官方更新</button></div>
+              <p id="versionInfo"></p>
+              <a id="engineReleaseLink" class="button-link" href="https://github.com/MetaCubeX/mihomo/releases/latest" target="_blank" rel="noopener noreferrer">打开官方下载页 ↗</a>
+              <p id="engineReleaseStatus" class="notice">尚未检查官方版本</p>
+              <div id="updatePolicies"></div>
+              <details><summary>怎样升级网络引擎？</summary><p class="muted">“检查官方更新”只查询版本。按安装说明启用每日升级后，电脑会先验证新版，再短暂重启代理。全机接管或独立出口保护期间暂缓升级。</p></details>
+            </article>
+            <article class="card"><h2>网络服务与兜底规则</h2>
+              <div class="row">
+                <button type="button" id="btnApply">重新应用配置</button>
+                <button type="button" id="btnApplyDirect">未匹配网站改为直连</button>
+                <button type="button" id="btnApplyProxy">未匹配网站使用代理</button>
+                <button type="button" id="btnStop" class="danger">停止网络服务</button>
+              </div><pre id="serviceResult" class="out"></pre></article>
+          </section>
+        </div>
+      </main>
+      <dialog id="dDrawer" aria-labelledby="drawerHeading">
+        <div class="spread"><h2 id="drawerHeading">快速换线</h2><button class="text-btn" data-do="drawer" aria-label="关闭换线抽屉" data-ic="close"></button></div>
+        <button class="auto-choice" data-do="auto">自动选线</button><div class="d-grid"></div>
+        <button data-go="nodes">筛选与测速</button>
+      </dialog>
+      <div id="toast" role="status" aria-live="polite"></div>
+      <dialog id="confirmDialog">
+        <form method="dialog">
+          <h2 id="confirmTitle"></h2>
+          <p id="confirmText"></p>
+          <div class="row dialog-actions">
+            <button value="cancel">取消</button>
+            <button id="confirmOk" value="ok" class="primary">确定</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="startupHelp">
+        <form method="dialog">
+          <div class="spread">
+            <h2>准备络阶使用环境</h2>
+            <button value="close" aria-label="关闭安装说明">关闭</button>
+          </div>
+          <ol class="help-steps">
+            <li>从托盘或桌面快捷方式启动络阶。全机接管需要单独授权。</li>
+            <li>免安装版已包含 Node.js、代理内核和分流数据。缺少文件时，请将完整压缩包解压到新目录，保留原目录以便恢复。</li>
+            <li>源码版可从本机 Clash Verge 准备运行文件。请确认 bin/mihomo.exe 和 data/runtime 中的 Country.mmdb、geoip.dat、geosite.dat 均通过校验。缺少依赖时在项目目录运行 npm ci。</li>
+            <li>日常线路在「节点与订阅」添加；独立 IP 可在设置中填写。</li>
+          </ol>
+          <button id="btnStartupPrepare" type="button">从本机准备运行文件</button>
+          <p id="startupPrepareResult" class="out" role="status"></p>
+        </form>
+      </dialog>
+    </div>
+    <script src="subscription-health.js"></script>
+    <script src="app.js"></script>
+    <script src="access.js"></script>
+    <script src="residential.js"></script>
+    <script src="guard.js"></script>
+    <script src="usage.js"></script>
+    <script src="startup.js"></script>
+    <script src="simple-home.js"></script>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+/* Apple HIG Dark Immersive Vibrancy Layer · 2026-12-10
+   Pure #121212 backdrop, crisp #1C1C1E/#2C2C2E cards with 1px inner borders (no per-card
+   backdrop-filter readbacks during scroll), and lightweight vibrancy ONLY on top chrome & floating overlays. */
+:root, :root[data-theme] {
+  --family-glass: #1c1c1e;
+  --family-glass-raised: #2c2c2e;
+  --family-solid: #1c1c1e;
+  --panel: var(--family-glass); --panel-2: var(--family-glass-raised); --surface: var(--family-glass);
+  --card: var(--family-glass); --card-bg: var(--family-glass); --card-raised: var(--family-glass-raised); --card-bg-raised: var(--family-glass-raised);
+  --chrome-bg: #121212db;
+  --reader-bg: #121212; --bg2: var(--family-glass);
+}
+html { isolation: isolate; background-color: var(--bg); }
+body { isolation: isolate; background-color: var(--bg); min-height: 100vh; }
+:is(.card, .panel, .lv, .asset, .file, .item, .sidebar, .drawer, .directory-drawer, .controls,
+    .profile-card, .practice-card, .instrument-panel, .coach-panel, .practice-toolbar, .transport, .pedal-strip,
+    .cc-hero, .cc-chapter, .task-row, .feed, .status-box, .ask, .pick, .result, .hist, .live, .section-card) {
+  background-color: var(--family-glass);
+  border-color: var(--glass-line);
+}
+:is(.topbar, .site-header, .header, .top, .bottom-nav) {
+  background-color: var(--chrome-bg);
+  border-color: var(--glass-line-subtle);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+}
+:is(dialog, .modal, .modal-content, .modal-panel, .popover, .library-popover, .lyric-popover, #modalRoot.open) {
+  background-color: var(--glass-menu);
+  border-color: var(--glass-line);
+  backdrop-filter: var(--glass-blur-heavy); -webkit-backdrop-filter: var(--glass-blur-heavy);
+  --panel: var(--family-solid); --surface: var(--family-solid);
+}
+:is(wa-dialog, wa-drawer)::part(panel) { background: var(--family-solid); border-color: var(--glass-line); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, :root[data-theme] {
+    --family-glass: #1c1c1e; --family-glass-raised: #2c2c2e; --chrome-bg: #121212f5;
+    --glass-bg: #1c1c1ef2; --glass-sidebar: #161618; --glass-toolbar: #121212f5; --glass-menu: #242426fa;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme] {
+    --family-glass: #1c1c1e; --family-glass-raised: #2c2c2e; --chrome-bg: #121212;
+    --glass-bg: #1c1c1e; --glass-bg-elevated: #2c2c2e; --glass-sidebar: #161618; --glass-toolbar: #121212; --glass-menu: #242426;
+    --glass-blur: none; --glass-blur-heavy: none;
+  }
+}
+@media print { html::before, html::after { display: none; } }

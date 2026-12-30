@@ -1,0 +1,83 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const lib=name=>require(path.resolve('src',name+'.cjs'));
+async function main(){
+  assert.equal(require('node:fs').readFileSync('ui/index.html','utf8'),'fixture');
+  lib('computer').create=()=>({status:async()=>({phase:'off'})});
+  lib('winproc').runPsAsync=async()=> 'false';
+  const panel=lib('server');
+  if(process.argv[2]==='fail-start'){
+    lib('settings').secureExisting=()=>{throw new Error('confidential-fixture-text');};
+    const broken=panel.serve({isolated:true});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(broken.listening,false,'failed panel kept listening');
+    assert.equal(process.exitCode,1);
+    assert.equal(fs.existsSync('data/state/development-ui.json'),false);
+    assert.equal(fs.readdirSync('data/state').some(name=>name.endsWith('.key')),false);
+    return;
+  }
+  const server=panel.serve({isolated:true});
+  await require('node:events').once(server,'listening');
+  const port=server.address().port, base='http://127.0.0.1:'+port;
+  const call=(route,headers={},method='GET')=>fetch(base+route,{method,headers,body:method==='POST'?'{}':undefined,
+    signal:AbortSignal.timeout(8000)});
+  assert.equal((await call('/api/guard')).status,403);
+  const html=await call('/');
+  assert.match(html.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  const token=lib('panel-auth').header(port);
+  const key=path.join('data','state','panel-'+port+'.key');
+  const identity=async()=> (await (await call('/api/instance')).json()).data;
+  fs.unlinkSync(key);
+  assert.equal((await call('/api/guard')).status,403);
+  assert.equal(fs.existsSync(key),false);
+  const ids=await Promise.all([identity(),identity()]);
+  assert.ok(fs.existsSync(key),'missing key was not restored by the running panel');
+  assert.ok(ids.every(id=>id.keyReady && !JSON.stringify(id).includes(token['X-ADP-Token'])));
+  assert.ok(lib('panel-auth').header(port)['X-ADP-Token']===token['X-ADP-Token']);
+  const inode=fs.statSync(key).ino;
+  await identity();
+  assert.equal(fs.statSync(key).ino,inode);
+  fs.writeFileSync(key,'stale');
+  assert.equal((await identity()).keyReady,true);
+  assert.ok(lib('panel-auth').header(port)['X-ADP-Token']===token['X-ADP-Token']);
+  fs.unlinkSync(key);
+  if(process.platform!=='win32'){
+    const target=path.resolve('data/fixture-target');
+    fs.writeFileSync(target,'original');
+    fs.symlinkSync(target,key);
+    assert.equal((await identity()).keyReady,false);
+    assert.throws(()=>lib('panel-auth').header(port),/密钥/);
+    assert.equal(fs.readFileSync(target,'utf8'),'original');
+    fs.unlinkSync(key);
+  }
+  fs.mkdirSync(key);
+  assert.equal((await lib('daemon').inspect({uiPort:port})).state,'unavailable');
+  assert.ok(fs.statSync(key).isDirectory());
+  fs.rmdirSync(key);
+  assert.equal((await call('/api/guard',{...token,origin:'https://example.org'})).status,403);
+  assert.equal((await call('/api/guard',token)).status,200);
+  const pair=await lib('panel-auth').panelUrl(port);
+  const post={'X-ADP':'1','Content-Type':'application/json','X-ADP-Token':pair.split('#pair=')[1]};
+  const {data}=await (await call('/api/session',post,'POST')).json();
+  assert.equal((await call('/api/session',post,'POST')).status,403);
+  post['X-ADP-Token']=data.session;
+  fs.unlinkSync(key);
+  assert.equal((await identity()).keyReady,true);
+  assert.equal((await call('/api/guard',post)).status,200);
+  assert.equal((await call('/api/pair',post,'POST')).status,404);
+  let entered,release;
+  const barrier=new Promise(r=>entered=r);
+  panel.routes['POST /api/network/mode']=async()=>{entered();return new Promise(r=>release=r);};
+  panel.routes['POST /api/apply']=()=>{throw new Error('should not execute');};
+  const first=call('/api/network/mode',post,'POST');
+  await barrier;
+  const second=await (await call('/api/apply',post,'POST')).json();
+  assert.equal(second.ok,false);assert.match(second.error,/其他网络操作/);
+  release({changed:true});
+  assert.equal((await (await first).json()).ok,true);
+  assert.equal((await call('/api/instance')).status,200);
+  server.closeAllConnections();server.close();
+}
+main().then(()=>process.exit(process.exitCode || 0),error=>{console.error(error.message);process.exit(2);});

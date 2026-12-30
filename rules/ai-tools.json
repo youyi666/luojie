@@ -1,0 +1,111 @@
+{
+  "_comment": "每个 AI 工具一条：domains 进自己的代理组（可单独固定节点），processes 用于连接归类，probe 用于按工具测速/冒烟，extraEnv 是该工具专属的代理变量，usage 指向用量快照里的字段。",
+  "tools": [
+    {
+      "id": "claude",
+      "label": "Claude / Claude Code",
+      "group": "AI_CLAUDE",
+      "domains": [
+        "anthropic.com",
+        "claude.ai",
+        "claude.com",
+        "claudeusercontent.com",
+        "clau.de",
+        "accounts.google.com",
+        "challenges.cloudflare.com",
+        "hcaptcha.com",
+        "cdn.auth0.com",
+        "sentry.io",
+        "statsig.com",
+        "statsigapi.net",
+        "segment.io",
+        "honeycomb.io",
+        "intercom.io",
+        "stripe.com"
+      ],
+      "routingNote": "包含已观察到的登录及验证码依赖。共享依赖在其它网站中使用时也经过相同出口；未观察到的新依赖须通过整窗保护入口保证统一路径。",
+      "processes": [
+        "claude.exe",
+        "claude"
+      ],
+      "probe": "https://api.anthropic.com/v1/models",
+      "usage": [
+        "claude_cli"
+      ],
+      "note": "Claude Code 读 HTTPS_PROXY；网页授权成功后扩展仍 403 时，关掉 VS Code 后清 %APPDATA%\\Code\\User\\globalStorage\\anthropic.claude-code 再登录"
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI / Codex / ChatGPT",
+      "group": "AI_OPENAI",
+      "domains": [
+        "openai.com",
+        "chatgpt.com",
+        "oaistatic.com",
+        "oaiusercontent.com",
+        "oaistatsig.com",
+        "openaimerge.com"
+      ],
+      "processes": [
+        "codex.exe",
+        "codex",
+        "Codex.exe",
+        "ChatGPT.exe"
+      ],
+      "probe": "https://api.openai.com/v1/models",
+      "usage": [
+        "codex_cli",
+        "gpt_relay"
+      ],
+      "note": "已在运行的 Codex Desktop 不会吃到新环境变量；用「临时桥接启动 Codex Desktop」或先关掉所有 Codex 窗口"
+    },
+    {
+      "id": "gemini",
+      "label": "Gemini",
+      "group": "AI_GEMINI",
+      "domains": [
+        "generativelanguage.googleapis.com",
+        "gemini.google.com",
+        "aistudio.google.com",
+        "alkalimakersuite-pa.clients6.google.com",
+        "geminiweb-pa.clients6.google.com",
+        "clients6.google.com",
+        "gemini.gstatic.com",
+        "makersuite.google.com",
+        "play.google.com"
+      ],
+      "processes": [
+        "gemini.exe",
+        "gemini"
+      ],
+      "probe": "https://generativelanguage.googleapis.com/",
+      "extraEnv": [
+        "GEMINI_PROXY"
+      ],
+      "usage": [],
+      "note": "Gemini 上游客户端认 GEMINI_PROXY，只设 HTTP_PROXY 不够",
+      "routingNote": "包含已观察到的网页/客户端发送依赖（geminiweb-pa、clients6、play.google.com、gemini.gstatic.com）。这些域名必须与 gemini.google.com 走同一住宅出口，避免页面能开、发送失败。"
+    },
+    {
+      "id": "github",
+      "label": "GitHub / Copilot",
+      "group": "AI_GITHUB",
+      "domains": [
+        "github.com",
+        "githubusercontent.com",
+        "githubcopilot.com",
+        "githubassets.com",
+        "github.io",
+        "ghcr.io"
+      ],
+      "processes": [
+        "git.exe",
+        "git-remote-https.exe",
+        "gh.exe"
+      ],
+      "probe": "https://api.github.com/",
+      "usage": [],
+      "note": "git 不支持代理 fallback：写全局 http.proxy 前先确认端口真的活着"
+    }
+  ]
+}

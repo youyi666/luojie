@@ -1,0 +1,22 @@
+node_modules/
+# 本机运行时：mihomo 内核、订阅（含 token）、生成配置、日志、备份。每台机器各自 `adp setup`。
+bin/
+dist/
+data/
+
+# Generated Python bytecode
+__pycache__/
+*.py[cod]
+
+.env
+.env.*
+*.log
+*.key
+*.pem
+*.pfx
+*.dmp
+*.tmp
+*.bak
+agent_usage_snapshots/
+subscriptions.json
+mihomo.yaml

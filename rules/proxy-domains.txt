@@ -1,0 +1,306 @@
+# One domain or one mihomo rule per line.
+# Bare domains become DOMAIN-SUFFIX rules that target PROJECT_PROXY.
+# Keep this as a development whitelist: everything else falls through to DIRECT.
+# Expanded for ChatGPT / Codex / AI coding / GitHub / VS Code / package managers / cloud deploy.
+
+# ----------------------------------------------------------------------
+# OpenAI / ChatGPT / Codex
+# Official OpenAI guidance includes ChatGPT/OpenAI domains, static/user-content domains,
+# WorkOS/Auth/Stripe/Intercom/SendGrid/Sentry/Datadog helpers, and WebSocket support.
+# ----------------------------------------------------------------------
+openai.com
+chatgpt.com
+ws.chatgpt.com
+oaistatic.com
+oaiusercontent.com
+oaistatsig.com
+openaimerge.com
+featuregates.org
+ct.sendgrid.net
+intercom.io
+intercomcdn.com
+workos.com
+workoscdn.com
+imgix.net
+js.stripe.com
+sentry.io
+browser-intake-datadoghq.com
+challenges.cloudflare.com
+humb.apple.com
+
+# ----------------------------------------------------------------------
+# AI coding assistants and model providers
+# ----------------------------------------------------------------------
+anthropic.com
+claude.ai
+cursor.com
+cursor.sh
+cursorapi.com
+githubcopilot.com
+copilot-proxy.githubusercontent.com
+copilot-telemetry.githubusercontent.com
+origin-tracker.githubusercontent.com
+default.exp-tas.com
+generativelanguage.googleapis.com
+aistudio.google.com
+makersuite.google.com
+gemini.google.com
+deepmind.google
+groq.com
+perplexity.ai
+mistral.ai
+huggingface.co
+hf.co
+replicate.com
+
+# ----------------------------------------------------------------------
+# Google login / API / developer surfaces
+# ----------------------------------------------------------------------
+google.com
+gstatic.com
+googleapis.com
+googleusercontent.com
+google.dev
+go.dev
+golang.org
+gcr.io
+pkg.dev
+firebase.google.com
+firebaseio.com
+storage.googleapis.com
+
+# ----------------------------------------------------------------------
+# GitHub core / raw files / Pages / Codespaces / releases / containers
+# GitHub says restricted networks may need domain exceptions, and its REST API
+# can retrieve GitHub domain names, but that list is not guaranteed comprehensive.
+# ----------------------------------------------------------------------
+github.com
+api.github.com
+codeload.github.com
+githubusercontent.com
+raw.githubusercontent.com
+objects.githubusercontent.com
+githubassets.com
+github.io
+github.dev
+githubstatus.com
+github.blog
+ghcr.io
+pkg.github.com
+githubapp.com
+
+# ----------------------------------------------------------------------
+# Git hosting alternatives
+# ----------------------------------------------------------------------
+gitlab.com
+gitlab-static.net
+bitbucket.org
+atlassian.com
+
+# ----------------------------------------------------------------------
+# Microsoft / VS Code / Visual Studio / Azure developer surfaces
+# VS Code official docs list these hostnames for updates, extensions,
+# marketplace, sync, CDN, and web extensions.
+# ----------------------------------------------------------------------
+visualstudio.com
+code.visualstudio.com
+update.code.visualstudio.com
+marketplace.visualstudio.com
+vsassets.io
+gallery.vsassets.io
+gallerycdn.vsassets.io
+vscode.dev
+vscode-cdn.net
+vscode-unpkg.net
+vscode.download.prss.microsoft.com
+download.visualstudio.microsoft.com
+go.microsoft.com
+vsmarketplacebadges.dev
+trafficmanager.net
+vscode-sync.trafficmanager.net
+vscode-sync-insiders.trafficmanager.net
+hockeyapp.net
+# 微软商店/系统更新下载 CDN 国内有节点，直连远快于代理（2026-07-15 实测 57MB/s vs 56KB/s）
+# 必须放在下面 microsoft.com 兜底代理规则之前才能命中
+DOMAIN-SUFFIX,delivery.mp.microsoft.com,DIRECT
+DOMAIN-SUFFIX,windowsupdate.com,DIRECT
+# Steam 游戏下载 CDN 直连：未命中时走 MATCH 代理，被限在节点带宽(~80Mbps)且按 x1.5 扣流量（2026-09-25）
+# 只放内容下载域名，商店/社区/登录仍按原规则
+# 客户端调度(CM/API)也须直连：Steam 按这条连接的出口 IP 分配 CDN，走日本节点会被判为海外、只给 hkg1，
+# 手动选"广州"下载地区也无效
+DOMAIN-SUFFIX,steamserver.net,DIRECT
+DOMAIN,api.steampowered.com,DIRECT
+DOMAIN-SUFFIX,steamcontent.com,DIRECT
+DOMAIN-SUFFIX,steampipe.akamaized.net,DIRECT
+DOMAIN-SUFFIX,steamchina.com,DIRECT
+DOMAIN-SUFFIX,eccdnx.com,DIRECT
+DOMAIN-SUFFIX,pphimalayanrt.com,DIRECT
+DOMAIN-SUFFIX,clngaa.com,DIRECT
+DOMAIN-SUFFIX,8686c.com,DIRECT
+microsoft.com
+microsoftonline.com
+live.com
+msauth.net
+msftauth.net
+azure.com
+azureedge.net
+azurefd.net
+blob.core.windows.net
+mcr.microsoft.com
+packages.microsoft.com
+nuget.org
+dot.net
+
+# ----------------------------------------------------------------------
+# JavaScript / TypeScript / Node tooling
+# npm official docs say npm uses registry.npmjs.org by default.
+# ----------------------------------------------------------------------
+npmjs.com
+npmjs.org
+registry.npmjs.org
+nodejs.org
+yarnpkg.com
+registry.yarnpkg.com
+pnpm.io
+pnpm.js.org
+corepack.dev
+jsdelivr.net
+unpkg.com
+esm.sh
+skypack.dev
+deno.land
+deno.com
+jsr.io
+bun.sh
+
+# ----------------------------------------------------------------------
+# Python / pip / packaging
+# ----------------------------------------------------------------------
+python.org
+pypi.org
+files.pythonhosted.org
+pythonhosted.org
+bootstrap.pypa.io
+pip.pypa.io
+anaconda.com
+conda.io
+conda-forge.org
+repo.anaconda.com
+
+# ----------------------------------------------------------------------
+# Docker / containers / Kubernetes
+# ----------------------------------------------------------------------
+docker.com
+docker.io
+hub.docker.com
+registry-1.docker.io
+auth.docker.io
+production.cloudflare.docker.com
+quay.io
+k8s.io
+kubernetes.io
+
+# ----------------------------------------------------------------------
+# Go / Rust / Java / JVM / PHP / Ruby / Dart / Flutter package tooling
+# ----------------------------------------------------------------------
+proxy.golang.org
+sum.golang.org
+rust-lang.org
+rustup.rs
+crates.io
+static.crates.io
+index.crates.io
+maven.apache.org
+repo.maven.apache.org
+search.maven.org
+gradle.org
+services.gradle.org
+plugins.gradle.org
+jitpack.io
+packagist.org
+getcomposer.org
+rubygems.org
+bundler.io
+dart.dev
+pub.dev
+flutter.dev
+
+# ----------------------------------------------------------------------
+# Common developer CDNs / build dependencies
+# ----------------------------------------------------------------------
+cloudflare.com
+cdnjs.cloudflare.com
+workers.dev
+pages.dev
+fastly.net
+fastly.com
+cloudfront.net
+amazonaws.com
+s3.amazonaws.com
+sourceforge.net
+download.jetbrains.com
+jetbrains.com
+
+# ----------------------------------------------------------------------
+# Cloud deployment / database / backend platforms
+# ----------------------------------------------------------------------
+render.com
+vercel.com
+vercel.app
+now.sh
+netlify.com
+netlify.app
+railway.app
+railway.com
+fly.io
+heroku.com
+herokuapp.com
+supabase.com
+supabase.co
+neon.tech
+upstash.com
+planetscale.com
+prisma.io
+mongodb.com
+mongodb.net
+redis.io
+elastic.co
+
+# ----------------------------------------------------------------------
+# Browser automation / testing dependencies
+# ----------------------------------------------------------------------
+playwright.dev
+playwright.azureedge.net
+chromium.org
+electronjs.org
+mozilla.org
+selenium.dev
+
+# ----------------------------------------------------------------------
+# OS package repositories often used by Dockerfile / CI builds
+# Keep if your lab often builds Linux images. Remove if you want a narrower list.
+# ----------------------------------------------------------------------
+debian.org
+debian.net
+ubuntu.com
+archive.ubuntu.com
+security.ubuntu.com
+launchpad.net
+ppa.launchpad.net
+packages.cloud.google.com
+apt.llvm.org
+download.docker.com
+
+# ----------------------------------------------------------------------
+# Optional: very broad provider domains.
+# They improve success rate for random build assets, but proxy much more traffic.
+# Uncomment only if you really need them.
+# ----------------------------------------------------------------------
+# akamaihd.net
+# akamaized.net
+# edgesuite.net
+# edgekey.net
+# oracle.com
+# oraclecloud.com
+# ibm.com
+# ibmcloud.com

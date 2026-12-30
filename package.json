@@ -1,0 +1,31 @@
+{
+  "name": "ai-dev-proxy",
+  "version": "0.4.3",
+  "private": true,
+  "description": "面向 AI 开发的项目级 mihomo 代理：多订阅、按 AI 工具分流/流量/测速、进程级注入、健康自愈",
+  "bin": {
+    "adp": "cli/adp.cjs"
+  },
+  "scripts": {
+    "client": "node scripts/launch-client.cjs",
+    "package:win": "node scripts/package-win.cjs",
+    "setup:win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/build.ps1",
+    "brand:build": "node scripts/build-brand.cjs",
+    "brand:check": "node scripts/build-brand.cjs --check",
+    "brand:png": "node scripts/render-brand.cjs",
+    "test": "node --test test/*.test.cjs",
+    "test:ui": "node test/ui-smoke.cjs",
+    "screenshots": "node scripts/capture-ui.cjs",
+    "preview": "node test/ui-smoke.cjs --preview",
+    "dev": "node src/server.cjs --isolated",
+    "ui": "node cli/adp.cjs ui",
+    "ready": "node cli/adp.cjs ready"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "js-yaml": "4.3.3"
+  }
+}
