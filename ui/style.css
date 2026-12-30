@@ -100,6 +100,10 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;background:#161619;border-radiu
 #clientUpdateBanner {display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 #clientUpdateBanner .row {margin-top:0}
 #clientUpdateBanner.ready {background:#52d49e14;border-color:#52d49e44;color:var(--text)}
+.workspace[data-advanced="false"] .advanced-only {display:none!important}
+.workspace[data-advanced="false"] #sections {display:none!important}
+.onboarding-card {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-color:#f1adca44;background:linear-gradient(120deg,#f1adca14,transparent),var(--surface)}
+#heroActions {margin-top:12px}
 .sidebar-info svg {width:15px;height:15px}
 #daemonStatus {margin-top:10px;gap:12px}
 #daemonStatus::before {margin-left:4px;color:var(--warn)}
@@ -313,7 +317,7 @@ select {text-overflow:ellipsis}
     .brand {margin:0;font-size:17px;gap:8px}
     .brand img {width:27px;height:27px}
     #statusPill {margin:0}
-    #primary {display:grid;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:4px;margin:0}
+    #primary {display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;margin:0}
     #primary button {gap:5px;flex-direction:column;justify-content:center;min-height:48px;font-size:12px;padding:6px 1px}
     #primary svg {width:16px;height:16px}
     .sidebar-info {display:none}

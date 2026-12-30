@@ -65,23 +65,25 @@
             a?.pending && '有未恢复的应用设置',
             validDns() && !dns.ok && '系统域名解析检测未通过',
         ].filter(Boolean);
-        $('#dAlert').hidden = !issues.length || state.tab==='health';
+        const isAdv = desk.dataset.advanced === 'true';
+        $('#dAlert').hidden = !issues.length || state.tab==='health' || (!isAdv && state.tab==='home');
         $('#dAlert span').textContent = issues.join(' · ');
         desk.dataset.on = String(active && !unknown && !pending);
         observedAt = desk.dataset.on === 'true' ? observedAt || Date.now() : null;
         clock();
-        $('#simpleHeadline').textContent = unknown ? '正在读取系统代理…' : full ? '全机接管已开启'
-            : selected ? healthy ? '系统代理运行中' : '系统代理已设置' : i.system.enabled ? '正在使用其他代理' : '系统代理未开启';
-        $('#dDesc').textContent = unknown ? '正在核对 Windows 设置，请稍后查看' : pending ? '请用下方 TUN 开关还原设置'
-            : !healthy ? '请到网络诊断检查服务' : full ? 'TUN 正在处理整机流量' : selected ? '使用 Windows 代理设置的应用已接入络阶'
-            : '单独配置代理的应用仍可使用络阶';
+        $('#simpleHeadline').textContent = unknown ? '正在连接…' : full ? '已连接 · 全机加速中'
+            : selected ? healthy ? '已连接 · 智能加速中' : '服务未就绪' : i.system.enabled ? '正在使用其他代理' : '未连接';
+        $('#dDesc').textContent = unknown ? '正在读取网络状态…' : pending ? '增强模式待还原，点击下方开关恢复'
+            : !healthy ? '代理服务未响应，点击下方「一键修复网络」恢复' : full ? '本机所有软件流量均已接管加速' : selected ? '浏览器与常用应用已自动加速'
+            : '打开开关即可自动优选最快线路';
+        if ($('#heroActions')) $('#heroActions').hidden = !(issues.length > 0 && !unknown && simple?.quickMeta?.subscriptionsCount !== 0);
         toggle('power', selected, unknown || !c || c.busy || full || pending || a?.pending);
         const locked = state.network?.routingMode && state.network.routingMode !== 'rule';
         toggle('tun', full || pending, !c || c.busy || locked && !full && !pending);
         toggle('startup', i?.startup?.enabled, !i?.startup || i.startup.conflict);
-        $('#dTunText').textContent = !c ? '正在核对设置' : locked ? '请先切回智能分流' : pending ? '等待还原' : full ? '关闭时还原原有设置' : '接管忽略系统代理的应用';
-        $('#dPort').textContent = status?.mihomo?.mixedPort || i?.proxy?.split(':').pop() || '未读取';
-        $('#dHealth').textContent = issues.length ? '查看异常 ›' : unknown ? '待确认 ›' : healthy ? '服务正常 ›' : '网络诊断 ›';
+        $('#dTunText').textContent = !c ? '正在核对设置' : locked ? '请先切回智能分流' : pending ? '等待还原' : full ? '已开启，关闭时自动还原系统设置' : '让不走系统代理的桌面软件也能加速';
+        $('#dPort').textContent = i?.proxy || (status?.mihomo?.mixedPort ? '127.0.0.1:' + status.mihomo.mixedPort : '未读取');
+        $('#dHealth').textContent = issues.length ? '点击修复 ›' : unknown ? '待确认 ›' : healthy ? '网络正常' : '网络诊断 ›';
         $('#dHealth').classList.toggle('warning', !!issues.length);
         for (const btn of desk.querySelectorAll('[data-do]:not([role="switch"]):not([data-do="drawer"]):not([data-do="copy"]):not([data-do="port"])'))
             btn.disabled = Boolean(busy || state.network?.preview || btn.dataset.do === 'sites' && state.checking);
@@ -116,9 +118,9 @@
         $('#dDelay').className = 'd-latency' + (row?.delay > 200 || !row?.delay ? ' slow' : '');
         $('#dProtocol').textContent = direct ? '' : [route.blocked?'无合规出口':route.onBackup?'同地区备用':route.mode === 'automatic' ? '自动选择' : route.mode === 'manual' ? '手动选择' : '',row?.protocol].filter(Boolean).join(' · ');
         const blocked = !integrationState || n.protectedExit || integrationState?.computer?.active || integrationState?.computer?.restoreAvailable;
-        $('#dMode').textContent = blocked ? '全机接管或独立出口期间锁定模式' :
-            ({rule:'国内与局域网直连，其他按规则分流', global:'外网走代理，保留局域网与远控直连',
-                direct:'使用本地出口，代理监听保持开启'})[n.routingMode] || '正在读取分流模式';
+        $('#dMode').textContent = blocked ? '增强模式或独立出口期间锁定模式' :
+            ({rule:'国内网站直连，海外网站自动加速', global:'所有外网流量均通过代理加速',
+                direct:'暂时直连，不经过代理节点'})[n.routingMode] || '正在读取加速模式';
         for (const b of desk.querySelectorAll('[data-mode]')) {
             b.setAttribute('aria-pressed',String(n.routingMode === b.dataset.mode));
             b.disabled = Boolean(busy || blocked || !n.routingMode || !n.engine?.healthy || n.preview || n.routingMode === b.dataset.mode);

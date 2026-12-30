@@ -56,7 +56,7 @@ function confirmAction(text, { title = '确认操作', ok = '确定', danger = f
     dialog.returnValue = 'cancel';
     return new Promise(resolve => { dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true }); dialog.showModal(); });
 }
-const writes = '#btnQuickAntigravity,#btnCheckResidential,#btnQuickOpenClaude,#btnQuickClaudeTerminal,#btnQuickOpenChatGPT,#btnQuickTestGemini,#btnReady,#btnLineAuto,#btnLineFollow,#btnRefreshSubs,#btnSubAdd,#btnSubText,#btnVergeScan,#btnCheckUpdates,#btnClientUpdateCheck,#btnClientUpdateApply,#btnBannerUpdate,#btnSidebarUpdate,#btnTerminal,#btnCodex,#btnUserApply,#btnUserRestore,#btnGitApply,#btnGitRestore,#btnApply,#btnApplyDirect,#btnApplyProxy,#btnStop,#btnAccessBrowser,#btnCodexCheck,#btnCaptureStart,#btnCaptureStop,#btnCaptureApply,#btnSystemApply,#btnSystemRestore,#siteForm button,[data-line],[data-use-sub],[data-sub-toggle],[data-sub-remove],[data-site-remove],[data-site-route],[data-import]';
+const writes = '#btnQuickAntigravity,#btnCheckResidential,#btnQuickOpenClaude,#btnQuickClaudeTerminal,#btnQuickOpenChatGPT,#btnQuickTestGemini,#btnReady,#btnLineAuto,#btnLineFollow,#btnQuickAutoLine,#btnPrefsQuickCheck,#btnRefreshSubs,#btnSubAdd,#btnSubText,#btnVergeScan,#btnCheckUpdates,#btnClientUpdateCheck,#btnClientUpdateApply,#btnBannerUpdate,#btnSidebarUpdate,#btnTerminal,#btnCodex,#btnUserApply,#btnUserRestore,#btnGitApply,#btnGitRestore,#btnApply,#btnApplyDirect,#btnApplyProxy,#btnStop,#btnAccessBrowser,#btnCodexCheck,#btnCaptureStart,#btnCaptureStop,#btnCaptureApply,#btnSystemApply,#btnSystemRestore,#siteForm button,[data-line],[data-use-sub],[data-sub-toggle],[data-sub-remove],[data-site-remove],[data-site-route],[data-import]';
 function applyPreviewState() {
     const preview = Boolean(state.network?.preview);
     $('#previewNotice').hidden = !preview;
@@ -90,7 +90,7 @@ function renderNetworkStatus() {
     else { title = fresh.length === n.sites.length ? '关注的网站均已回应' : '已检测的网站有正常响应'; explanation = '本次检测已收到正常响应。浏览器仍打不开时，请到网站排障检查应用接入和其它依赖域名。'; cls = 'ok'; }
     $('#networkHeadline').textContent = title; $('#networkHeadline').className = cls;
     $('#networkExplanation').textContent = explanation;
-    $('#statusPill').textContent = n.engine.healthy ? '内核运行正常' : '内核未连接';
+    $('#statusPill').textContent = n.engine.healthy ? '服务正常' : '未连接';
     $('#statusPill').className = `pill ${n.engine.healthy ? 'ok' : 'bad'}`;
     $('#btnReady').hidden = n.engine.healthy;
 }
@@ -133,10 +133,11 @@ function quotaCard(s, actions = false, alert = null) {
     const sourceNote = nodeFields.length ? `<p class="muted quota-source">${nodeFields.join('、')}来自订阅节点名称，随订阅更新。</p>` : '';
     const active = s.inUse && s.loaded;
     const warning = alert ? `<p class="plan-warning ${alert.urgent ? 'bad' : 'warnText'}">${esc(alert.reasons.join('、'))}。${esc(alert.advice)}。</p>` : '';
-    return `<article class="plan-card ${active ? 'in-use' : ''}"><div class="spread"><strong>${esc(s.name)}</strong><span class="pill ${q.expired ? 'bad' : active ? 'ok' : ''}">${q.expired ? '已到期' : active ? '默认出站在用' : s.enabled ? s.loaded ? '已加入线路池' : '已保存 · 待应用' : '已停用'}</span></div><div class="quota-remaining"><strong>${esc(quotaRemaining(q))}</strong><span class="muted">${q.remaining == null ? '剩余流量未提供' : '剩余流量'}</span></div>${percentage == null ? '<div class="meter unavailable"></div>' : `<div class="meter ${percentage >= 90 ? 'near-limit' : ''}"><span style="width:${percentage}%"></span></div>`}<div class="spread muted"><span>已用 ${bytes(q.used)}</span><span>总量 ${bytes(q.total)}</span></div><div class="plan-expiry"><b class="${q.expired || (q.daysLeft != null && q.daysLeft <= 7) ? 'warnText' : ''}">${esc(expiry)}</b><span class="muted">${quotaDate(q) ? esc(quotaDate(q)) : '请在服务商账户确认'}</span></div>${sourceNote}<p class="muted">${esc(s.count ?? '未知')} 条线路 · 资料更新 ${esc(ago(s.quotaUpdatedAt))}</p>${warning}${actions ? `<div class="row">${s.enabled && s.loaded ? `<button class="primary" data-use-sub="${esc(s.id)}">选用此订阅</button>` : ''}<button data-sub-toggle="${esc(s.id)}" data-enabled="${!s.enabled}">${s.enabled ? '停用' : '启用'}</button><button data-sub-remove="${esc(s.id)}" class="small danger">删除</button></div><details><summary>订阅详情</summary><p class="muted masked-url">${esc(s.url || '手动导入的配置，没有在线更新链接')}</p><p class="muted">${s.kind === 'url' ? '在线订阅：网络服务运行时每小时检查新线路。' : '静态配置：不会自动获取新线路。'}</p></details>` : ''}</article>`;
+    return `<article class="plan-card ${active ? 'in-use' : ''}"><div class="spread"><strong>${esc(s.name)}</strong><span class="pill ${q.expired ? 'bad' : active ? 'ok' : ''}">${q.expired ? '已到期' : active ? '正在使用' : s.enabled ? s.loaded ? '已启用' : '已保存 · 待应用' : '已停用'}</span></div><div class="quota-remaining"><strong>${esc(quotaRemaining(q))}</strong><span class="muted">${q.remaining == null ? '剩余流量未提供' : '剩余流量'}</span></div>${percentage == null ? '<div class="meter unavailable"></div>' : `<div class="meter ${percentage >= 90 ? 'near-limit' : ''}"><span style="width:${percentage}%"></span></div>`}<div class="spread muted"><span>已用 ${bytes(q.used)}</span><span>总量 ${bytes(q.total)}</span></div><div class="plan-expiry"><b class="${q.expired || (q.daysLeft != null && q.daysLeft <= 7) ? 'warnText' : ''}">${esc(expiry)}</b><span class="muted">${quotaDate(q) ? esc(quotaDate(q)) : '请在服务商账户确认'}</span></div>${sourceNote}<p class="muted">${esc(s.count ?? '未知')} 条线路 · 资料更新 ${esc(ago(s.quotaUpdatedAt))}</p>${warning}${actions ? `<div class="row">${s.enabled && s.loaded ? `<button class="primary" data-use-sub="${esc(s.id)}">选用此订阅</button>` : ''}<button data-sub-toggle="${esc(s.id)}" data-enabled="${!s.enabled}">${s.enabled ? '停用' : '启用'}</button><button data-sub-remove="${esc(s.id)}" class="small danger">删除</button></div><details><summary>订阅详情</summary><p class="muted masked-url">${esc(s.url || '手动导入的配置，没有在线更新链接')}</p><p class="muted">${s.kind === 'url' ? '在线订阅：网络服务运行时每小时检查新线路。' : '静态配置：不会自动获取新线路。'}</p></details>` : ''}</article>`;
 }
 function renderPlans() {
     const plans = state.network.subscriptions;
+    if ($('#emptySubCard')) $('#emptySubCard').hidden = plans.length > 0;
     const alerts = subscriptionHealth(plans);
     const first = alerts[0];
     const banner = $('#subscriptionAlert');
@@ -311,6 +312,9 @@ function renderLineScope() {
     $('#lineAutomation').textContent=(follows?'跟随默认线路 · ':'')+(scope.route.mode==='automatic'
         ? '自动选线已开启（排除香港，首选美欧、其次日本），每 15 秒实时探测出站连通。' : scope.route.mode==='direct' ? '当前直连，不使用订阅线路。' : policyInfo(scope.id)?.policy?.failover?'主节点不可用时自动使用同地区备用，恢复后切回。':'固定节点，故障时将自动回退优选。');
     $('#btnLineFollow').hidden = $('#lineScope').value === 'default';
+    if ($('#btnQuickAutoLine')) {
+        $('#btnQuickAutoLine').hidden = !(scope.id === 'default' && scope.route.mode !== 'automatic' && state.network?.routingMode !== 'direct');
+    }
     updateEditor();
 }
 function renderLines() {
@@ -328,8 +332,8 @@ function renderLines() {
         <div class="spread"><b>${esc(r.name)}</b>${r.name === current ? '<span class="pill ok">当前出站</span>' : ''}</div>
         <p class="muted">${esc([r.protocol,r.subscriptions.map(s=>s.name).join('、')||'未确认归属'].filter(Boolean).join(' · '))}</p>
         ${r.quality?`<p class="muted">出口已核验 · 质量 ${esc(r.quality.score)} 分 · ${esc(r.quality.samples)} 次核验 · 失败 ${esc(r.quality.loss)}%</p>`:''}
-        <div class="spread"><span class="num ${r.state==='failed'?'bad':r.delay>200?'warnText':r.delay?'ok':'muted'}">${r.state==='failed'?'测试未通过':r.delay?esc(r.delay)+' ms'+(state.lines.at?'':' · 历史'):'未得到结果'}</span>
-        <button class="small" data-line="${esc(r.name)}">使用此线路</button></div>
+        <div class="spread"><span class="num ${r.state==='failed'?'bad':r.delay>200?'warnText':r.delay?'ok':'muted'}">${r.state==='failed'?'无法连通':r.delay?esc(r.delay)+' ms'+(state.lines.at?'':' · 历史'):'未测速'}</span>
+        <button class="small" data-line="${esc(r.name)}">${r.name === current ? '使用中' : '选用'}</button></div>
         </article>`).join('') : '<p class="muted">没有符合条件的线路。可先添加或更新订阅。</p>';
     if(policyInfo(scopeId())?.locked || state.network?.routingMode==='direct' || savingPolicy)
         document.querySelectorAll('[data-line]').forEach(b=>b.disabled=true);
@@ -674,6 +678,25 @@ bind('#btnFailoverCheck', async () => {
 });
 bind('#btnSubText', () => addSubscription({ text: $('#subText').value }));
 bind('#btnTestAll', testAllLines); bind('#btnLineAuto', ()=>chooseLine($('#lineMethod').value==='manual'?$('#pinnedNode').value:null,$('#lineMethod').value)); bind('#btnLineFollow', ()=>chooseLine(null,'follow'));
+if ($('#btnQuickAutoLine')) bind('#btnQuickAutoLine', async () => {
+    await api('network/lines/select', { scope: 'default', mode: 'automatic' });
+    await loadLines();
+    toast('已切回自动优选');
+});
+if ($('#btnPrefsQuickCheck')) bind('#btnPrefsQuickCheck', async () => {
+    const out = $('#prefsQuickCheckResult');
+    if (out) out.textContent = '正在检测真实出站连通性…';
+    const r = await api('failover/check', {});
+    const msg = r.ok
+        ? (r.action === 'switched' ? `已自动切换至备用线路：${r.to || '可用线路'}` : '✓ 网络连接正常（已通过真实出站测试）')
+        : `⚠ 检测到网络异常：${r.error || '请尝试点击「一键修复」'}`;
+    if (out) out.textContent = msg;
+    toast(msg);
+});
+if ($('#toggleAdvancedMode')) bind('#toggleAdvancedMode', async () => {
+    setAdvanced(!isAdvanced());
+    toast(isAdvanced() ? '已开启高级模式，显示全部开发者功能' : '已切回简洁模式');
+});
 $('#lineScope').addEventListener('change',()=>{renderLineScope();renderLines();}); $('#nodeFilter').addEventListener('input',renderLines);
 bind('#btnVergeScan', async()=>{
     const list = await api('subs/verge-scan',{});
@@ -718,17 +741,29 @@ document.addEventListener('click', e => {
 
 // Each destination belongs to one workspace. Old bookmarks resolve here too.
 const areas = [
-    {id:'overview', label:'概览', pages:[['home','连接状态'],['usage','AI 用量']]},
-    {id:'nodes', label:'节点与订阅', pages:[['nodes','节点选择'],['subs','订阅管理']]},
+    {id:'overview', label:'首页', pages:[['home','连接状态'],['usage','AI 用量']]},
+    {id:'nodes', label:'线路', pages:[['nodes','节点选择']]},
+    {id:'subs', label:'订阅', pages:[['subs','订阅管理']]},
     {id:'health', label:'网络诊断', pages:[['health','运行状况'],['diagnose','网站排障'],['capture','连接监听'],['logs','日志']]},
     {id:'prefs', label:'设置', pages:[['prefs','常规'],['access','应用接入'],['residential','独立 IP'],['guard','出口保护'],['settings','内核维护']]}
 ];
+const ADVANCED_PAGES = new Set(['usage', 'health', 'diagnose', 'capture', 'logs', 'access', 'residential', 'guard', 'settings']);
+const ADV_KEY = 'luojieAdvancedMode';
+function isAdvanced() { return $('#workspace')?.dataset.advanced === 'true'; }
+function setAdvanced(on, { persist = true } = {}) {
+    const next = Boolean(on);
+    if ($('#workspace')) $('#workspace').dataset.advanced = String(next);
+    if ($('#toggleAdvancedMode')) $('#toggleAdvancedMode').setAttribute('aria-checked', String(next));
+    if (persist) { try { localStorage.setItem(ADV_KEY, next ? '1' : '0'); } catch { /* ignore */ } }
+    if (!next && ADVANCED_PAGES.has(state.tab)) showTab('prefs');
+}
 const destinations = new Map();
 for (const area of areas) for (const [page,label] of area.pages) {
     destinations.set(page,{area,label,hash:'#/'+area.id+(page===area.pages[0][0]?'':'/'+page)});
 }
 function resolveRoute() {
     const value = location.hash;
+    if (value === '#/nodes/subs') return 'subs';
     for (const [page,entry] of destinations) if (value === entry.hash) return page;
     const key=value.replace(/^#\/?/,'');
     if (destinations.has(key)) return key;
@@ -817,6 +852,9 @@ document.addEventListener('DOMContentLoaded',async()=>{
     try {
         await signedIn;
         const name=resolveRoute();
+        let savedAdv = false;
+        try { savedAdv = localStorage.getItem(ADV_KEY) === '1'; } catch { /* ignore */ }
+        setAdvanced(savedAdv || ADVANCED_PAGES.has(name), { persist: false });
         if (!['home','nodes','subs','health','diagnose'].includes(name)) await loadNetwork();
         await showTab(name,false);
         loadVersion().catch(()=>{ $('#engineVersion').textContent='版本暂不可用'; });

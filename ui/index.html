@@ -14,20 +14,21 @@
     <script src="shared/icons.js"></script>
   </head>
   <body>
-    <div class="workspace" id="workspace">
+    <div class="workspace" id="workspace" data-advanced="false">
       <aside class="sidebar">
         <div class="brand"><img width="38" height="38" src="brand/icon.svg" alt=""><b>络阶</b></div>
         <div id="statusPill" class="pill" role="status">正在连接</div>
         <nav id="primary" aria-label="主导航">
-          <button data-section="overview" data-ic="view-grid">概览</button>
-          <button data-section="nodes" data-ic="route">节点与订阅</button>
-          <button data-section="health" data-ic="stethoscope">网络诊断</button>
+          <button data-section="overview" data-ic="view-grid">首页</button>
+          <button data-section="nodes" data-ic="route">线路</button>
+          <button data-section="subs" data-ic="globe">订阅</button>
+          <button data-section="health" data-ic="stethoscope" class="advanced-only">网络诊断</button>
           <button data-section="prefs" data-ic="settings">设置</button>
         </nav>
         <div class="sidebar-info">
           <div class="sidebar-version"><span>络阶 <b id="clientVersion">—</b></span><button type="button" id="btnSidebarUpdate" class="text-btn">检查更新</button></div>
-          <div><i data-icon="server"></i><span id="engineVersion">正在读取内核</span></div>
-          <div id="daemonStatus" role="status">正在连接面板服务</div>
+          <div class="advanced-only"><i data-icon="server"></i><span id="engineVersion">正在读取内核</span></div>
+          <div id="daemonStatus" class="advanced-only" role="status">正在连接面板服务</div>
         </div>
       </aside>
       <main id="workspaceMain" tabindex="-1">
@@ -46,6 +47,13 @@
             </div>
           </div>
           <section class="view" data-panel="home" aria-labelledby="pageTitle" hidden>
+            <article class="card onboarding-card" id="emptySubCard" hidden>
+              <div>
+                <h2>欢迎使用络阶</h2>
+                <p class="muted">只需一步：添加你的订阅链接，即可自动优选最快线路开始加速。</p>
+              </div>
+              <button type="button" class="primary" data-go="subs">去添加订阅</button>
+            </article>
             <article class="card hero">
               <svg class="orbit" viewBox="0 0 320 144" aria-hidden="true" fill="none">
                 <defs>
@@ -62,8 +70,9 @@
                 <g fill="currentColor"><circle cx="97" cy="111" r="3.7"/><circle cx="221" cy="54" r="3.2"/><circle cx="193" cy="80" r="4.3"/></g>
               </svg>
               <div class="hero-copy">
-                <div class="eyebrow"><span class="signal"></span>Windows 系统代理<span id="dTime" hidden></span></div>
-                <h2 id="simpleHeadline">正在读取系统代理…</h2><p id="dDesc" class="muted">正在核对接入设置</p>
+                <div class="eyebrow"><span class="signal"></span>智能网络加速<span id="dTime" class="advanced-only" hidden></span></div>
+                <h2 id="simpleHeadline">正在连接…</h2><p id="dDesc" class="muted">正在读取网络状态…</p>
+                <div id="heroActions" class="row" hidden><button type="button" class="small" data-do="heal" data-ic="wrench">一键修复网络</button></div>
               </div>
               <button type="button" class="switch" role="switch" data-do="power" aria-label="系统代理" aria-checked="false" disabled></button>
             </article>
@@ -72,20 +81,20 @@
             </div>
             <div class="split">
               <article class="card current">
-                <div class="spread"><h2><i data-icon="globe"></i>当前节点</h2><button data-do="test" class="text-btn" data-ic="antenna">测速</button></div>
+                <div class="spread"><h2><i data-icon="globe"></i>当前线路</h2><button data-do="test" class="text-btn" data-ic="antenna">测速</button></div>
                 <button id="dCurrent" class="node-pick" data-do="drawer" aria-expanded="false" aria-controls="dDrawer">
                   <span><b id="dNode">正在读取</b><small><span id="dProtocol"></span><span id="dDelay" class="d-latency"></span></small></span><i data-icon="forward"></i>
                 </button>
                 <div class="spread subscription-link"><button id="dSub" class="text-btn" data-go="subs"></button><span id="dQuota"></span></div>
               </article>
               <article class="card routing">
-                <h2><i data-icon="sliders"></i>分流模式</h2>
-                <div class="segments" role="group" aria-label="分流模式"><button data-mode="rule" data-do="mode" disabled>智能分流</button><button data-mode="global" data-do="mode" disabled>全局代理</button><button data-mode="direct" data-do="mode" disabled>直连</button></div>
+                <h2><i data-icon="sliders"></i>加速模式</h2>
+                <div class="segments" role="group" aria-label="加速模式"><button data-mode="rule" data-do="mode" disabled>智能分流</button><button data-mode="global" data-do="mode" disabled>全局代理</button><button data-mode="direct" data-do="mode" disabled>直连</button></div>
                 <p id="dMode" class="muted"></p>
-                <div class="spread tun"><div><b>TUN 全机接管</b><small id="dTunText"></small></div><button type="button" class="switch" role="switch" data-do="tun" aria-label="TUN 全机接管" aria-checked="false" disabled></button></div>
+                <div class="spread tun"><div><b>增强模式（全机接管）</b><small id="dTunText"></small></div><button type="button" class="switch" role="switch" data-do="tun" aria-label="增强模式（全机接管）" aria-checked="false" disabled></button></div>
               </article>
             </div>
-            <div id="homeChoices">
+            <div id="homeChoices" class="advanced-only">
               <article class="card route-editor" id="routeEditor">
                 <div class="spread">
                   <h2><i data-icon="route"></i><span id="policyTitle">默认线路</span></h2>
@@ -113,7 +122,7 @@
               </article>
             </div>
             <article class="card telemetry">
-              <div class="spread"><h2><i data-icon="chart"></i>实时流量</h2><button data-go="health" class="text-btn" id="dHealth">正在核对</button></div>
+              <div class="spread"><h2><i data-icon="chart"></i>实时网速</h2><button data-go="health" class="text-btn" id="dHealth">正在核对</button></div>
               <div class="telemetry-body">
                 <div class="speeds"><div><span class="down"><i data-icon="download"></i>下载</span><strong id="dDown">—</strong></div><div><span class="up"><i data-icon="upload"></i>上传</span><strong id="dUp">—</strong></div></div>
                 <div class="plot">
@@ -122,9 +131,9 @@
                   </svg><small id="graphWait">等待流量采样</small>
                 </div>
               </div>
-              <div class="app-foot"><i data-icon="monitor"></i><span id="simpleApps"></span></div>
+              <div class="app-foot advanced-only"><i data-icon="monitor"></i><span id="simpleApps"></span></div>
             </article>
-            <details class="card"><summary>订阅额度与应用分流</summary>
+            <details class="card advanced-only"><summary>订阅额度与应用分流</summary>
               <div id="networkQuickFacts" class="facts"></div><div id="scopeRoutes"></div>
               <div class="row"><button id="btnGoLines">管理线路</button><button id="btnGoSubs">管理订阅</button></div>
             </details>
@@ -166,9 +175,9 @@
             </div>
           </section>
           <section class="view" data-panel="nodes" aria-labelledby="pageTitle" hidden>
-            <article class="card"><div class="spread"><h2>线路选择</h2><button data-go="subs" class="text-btn" data-ic="plus">管理订阅</button></div>
+            <article class="card"><div class="spread"><h2>线路选择</h2><div class="row" style="margin-top:0"><button type="button" id="btnQuickAutoLine" class="small" hidden>切回自动优选（推荐）</button><button data-go="subs" class="text-btn advanced-only" data-ic="plus">管理订阅</button></div></div>
               <div class="line-controls">
-                <label>为谁选择线路
+                <label class="advanced-only">为谁选择线路
                   <select id="lineScope">
                     <option value="default">默认线路</option>
                     <option value="openai">ChatGPT / Codex</option>
@@ -178,20 +187,20 @@
                   </select>
                 </label>
                 <div id="lineCurrent" class="grow"></div>
-                <button type="button" id="btnLineFollow">跟随默认线路</button>
+                <button type="button" id="btnLineFollow" class="advanced-only">跟随默认线路</button>
               </div>
               <p id="lineAutomation" class="muted"></p>
-              <div id="nodeChoices"></div>
+              <div id="nodeChoices" class="advanced-only"></div>
             </article>
             <article class="card">
               <div class="spread"><h2>可用节点 <span id="nodeCount"></span></h2>
-                <button type="button" id="btnTestAll" class="primary" data-ic="refresh">测试全部线路</button></div>
+                <button type="button" id="btnTestAll" class="primary" data-ic="refresh">一键测速</button></div>
               <div class="row">
-                <label class="grow">测试地址<input id="lineTestUrl" value="https://www.gstatic.com/generate_204" aria-label="线路测试地址"></label>
-                <label>筛选线路<input id="nodeFilter" placeholder="名称、地区或订阅"></label>
+                <label class="grow advanced-only">测试地址<input id="lineTestUrl" value="https://www.gstatic.com/generate_204" aria-label="线路测试地址"></label>
+                <label class="grow">搜索节点<input id="nodeFilter" placeholder="搜索节点名称或地区（如 美国、日本）"></label>
               </div>
               <p class="muted" id="qualityStats" hidden></p>
-<p id="lineTestNote" class="muted" aria-live="polite">尚未进行本次测试；已有延迟仅作历史参考。</p>
+<p id="lineTestNote" class="muted advanced-only" aria-live="polite">尚未进行本次测试；已有延迟仅作历史参考。</p>
               <div id="lineRecommendation" class="notice" hidden></div>
               <div class="node-grid" id="nodeRows"></div>
             </article>
@@ -337,13 +346,53 @@
                 <a id="clientReleaseLink" class="button-link" href="https://github.com/youyi666/luojie/releases/latest" target="_blank" rel="noopener noreferrer">打开发布页 ↗</a>
               </div>
             </article>
-            <article class="card"><h2>常规</h2>
-              <div class="spread entry"><div><b>登录后自动启动</b><small id="startupState">正在读取登录设置</small></div><button type="button" class="switch" role="switch" data-do="startup" aria-label="登录后自动启动" aria-checked="false" disabled></button></div>
-              <div class="spread entry"><b>混合监听端口</b><button data-do="port" data-ic="copy" title="复制代理地址"><span id="dPort">—</span></button></div>
-              <div class="spread entry"><span>全机接管</span><button data-go="home" class="text-btn">在概览管理</button></div>
-              <p class="muted" id="applicationProxyResult"></p><p class="muted" id="applicationProxyChecks"></p>
+            <article class="card"><h2>常用设置</h2>
+              <div class="spread entry"><div><b>开机自动启动</b><small id="startupState">正在读取登录设置</small></div><button type="button" class="switch" role="switch" data-do="startup" aria-label="开机自动启动" aria-checked="false" disabled></button></div>
+              <div class="spread entry"><b>代理地址</b><button data-do="port" data-ic="copy" title="复制代理地址"><span id="dPort">—</span></button></div>
+              <div class="spread entry">
+                <div><b>网络故障自检</b><small id="prefsQuickCheckResult" aria-live="polite">断网或打不开网页时可一键修复或检测</small></div>
+                <div class="row" style="margin-top:0">
+                  <button type="button" id="btnPrefsQuickCheck" class="small" data-ic="refresh">检测连通</button>
+                  <button type="button" class="small" data-do="heal" data-ic="wrench">一键修复</button>
+                </div>
+              </div>
+              <div class="spread entry advanced-only"><span>全机接管</span><button data-go="home" class="text-btn">在首页管理</button></div>
+              <p class="muted advanced-only" id="applicationProxyResult"></p><p class="muted advanced-only" id="applicationProxyChecks"></p>
             </article>
-            <article class="card"><h2>代理地址与接入范围</h2>
+            <details class="card">
+              <summary>手机掉线通知（ntfy，可选）</summary>
+              <div class="spread">
+                <p id="failoverStatusText" class="notice grow" aria-live="polite">正在读取实时连通状态…</p>
+                <button type="button" id="btnFailoverCheck" class="small" data-ic="refresh">立即检测连通</button>
+              </div>
+              <form id="ntfyForm" autocomplete="off">
+                <div class="row">
+                  <label class="check"><input id="ntfyEnabled" type="checkbox" checked>启用掉线手机通知（ntfy，直连发送）</label>
+                  <label class="check"><input id="ntfyOnSwitch" type="checkbox" checked>自动切线时也通知手机</label>
+                </div>
+                <div class="residential-fields">
+                  <label>ntfy 服务器<input id="ntfyServer" placeholder="https://ntfy.sh" maxlength="256" spellcheck="false"></label>
+                  <label>ntfy 主题<input id="ntfyTopic" placeholder="留空自动读取环境变量 NTFY_TOPIC（或外部 .env 配置）" maxlength="128" spellcheck="false"></label>
+                  <label>重复告警冷却（秒）<input id="ntfyCooldown" type="number" min="30" max="3600" value="300" required></label>
+                </div>
+                <p id="ntfySourceHint" class="muted"></p>
+                <div class="row">
+                  <button type="submit" id="btnNtfySave" class="primary">保存通知设置</button>
+                  <button type="button" id="btnNtfyTest">发送测试通知到手机</button>
+                </div>
+                <p id="ntfyResult" class="muted" aria-live="polite"></p>
+              </form>
+            </details>
+            <article class="card">
+              <div class="spread entry" style="border-top:none;padding:0">
+                <div>
+                  <b>高级模式（开发者功能）</b>
+                  <small>开启后显示 AI 用量、按应用分流、网络诊断与抓包、独立住宅 IP、出口保护、终端/Git 代理及内核维护。</small>
+                </div>
+                <button type="button" id="toggleAdvancedMode" class="switch" role="switch" aria-label="高级模式" aria-checked="false"></button>
+              </div>
+            </article>
+            <article class="card advanced-only"><h2>代理地址与接入范围</h2>
               <div id="accessSettings"></div>
               <details><summary>单独管理 Windows 浏览器代理</summary>
                 <p class="muted">会影响使用系统代理的浏览器和应用。接入前保存原值；还原时若发现其它软件改过设置，会保留它的新设置并提示你处理。</p>
@@ -353,7 +402,7 @@
                   <button type="button" id="btnSystemRestore">还原原代理设置</button>
                 </div>
                 <p id="systemProxyResult" class="muted" aria-live="polite"></p></details></article>
-            <article class="card"><h2>终端与 Git</h2>
+            <article class="card advanced-only"><h2>终端与 Git</h2>
               <div class="row">
                 <select id="injTool" aria-label="选择应用"><option value="">全部工具</option></select>
                 <select id="injShell" aria-label="选择终端"><option>powershell</option><option>cmd</option><option>bash</option></select>
@@ -597,27 +646,6 @@
             </article>
           </section>
           <section class="view" data-panel="settings" aria-labelledby="pageTitle" hidden>
-            <article class="card">
-              <div class="spread"><h2>自动切线与手机通知（ntfy）</h2><button type="button" id="btnFailoverCheck" data-ic="refresh">立即检测连通</button></div>
-              <p id="failoverStatusText" class="notice" aria-live="polite">正在读取实时连通状态…</p>
-              <form id="ntfyForm" autocomplete="off">
-                <div class="row">
-                  <label class="check"><input id="ntfyEnabled" type="checkbox" checked>启用掉线手机通知（ntfy，直连发送）</label>
-                  <label class="check"><input id="ntfyOnSwitch" type="checkbox" checked>自动切线时也通知手机</label>
-                </div>
-                <div class="residential-fields">
-                  <label>ntfy 服务器<input id="ntfyServer" placeholder="https://ntfy.sh" maxlength="256" spellcheck="false"></label>
-                  <label>ntfy 主题<input id="ntfyTopic" placeholder="留空自动读取环境变量 NTFY_TOPIC（或外部 .env 配置）" maxlength="128" spellcheck="false"></label>
-                  <label>重复告警冷却（秒）<input id="ntfyCooldown" type="number" min="30" max="3600" value="300" required></label>
-                </div>
-                <p id="ntfySourceHint" class="muted"></p>
-                <div class="row">
-                  <button type="submit" id="btnNtfySave" class="primary">保存通知设置</button>
-                  <button type="button" id="btnNtfyTest">发送测试通知到手机</button>
-                </div>
-                <p id="ntfyResult" class="muted" aria-live="polite"></p>
-              </form>
-            </article>
             <article class="card"><div class="spread"><h2>代理内核</h2><button id="btnCheckUpdates" data-ic="refresh">检查官方更新</button></div>
               <p id="versionInfo"></p>
               <a id="engineReleaseLink" class="button-link" href="https://github.com/MetaCubeX/mihomo/releases/latest" target="_blank" rel="noopener noreferrer">打开官方下载页 ↗</a>
